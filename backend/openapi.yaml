@@ -1,0 +1,2136 @@
+openapi: 3.0.3
+info:
+  title: Demandly API
+  version: 0.1.0
+  description: 'Core Demandly API plus partial module workflows. The contract currently describes 62 operations.
+    Some module/provider workflows remain partial; see STATUS.md for exact coverage.
+
+
+    Conventions: JSON, snake_case, money in integer minor units (paise), UUID identifiers, and tenant/actor IDs
+    derived from authenticated claims rather than request bodies. Lists use bounded pagination where documented.
+    Errors use {error:{code,message}}. Idempotency keys are required for documented retry-sensitive operations.'
+servers:
+- url: http://localhost:3000/api/v1
+tags:
+- name: Auth
+- name: Admin
+- name: Catalog
+- name: Stock
+- name: Sales
+- name: Money
+- name: Disputes
+- name: Brand
+- name: Webhooks
+- name: Agents
+security:
+- bearer: []
+paths:
+  /auth/otp:
+    post:
+      tags:
+      - Auth
+      summary: Send a one-time code by SMS
+      description: At most 5 codes per phone per hour (`OTP_RATE_LIMIT`). Also limited per IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              additionalProperties: false
+              properties:
+                phone:
+                  $ref: '#/components/schemas/Phone'
+      responses:
+        '200':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+        '400':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/verify:
+    post:
+      tags:
+      - Auth
+      summary: Check the code
+      description: 'Existing user: `token`, `refresh_token`, `user`. New phone: `token` and `user` are null and
+        a `signup_token`
+
+        (valid 15 minutes) is returned for `/auth/register`. A code works once and allows 5 attempts.
+
+        '
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - phone
+              - otp
+              additionalProperties: false
+              properties:
+                phone:
+                  $ref: '#/components/schemas/Phone'
+                otp:
+                  type: string
+                  pattern: ^[0-9]{6}$
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResult'
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/register:
+    post:
+      tags:
+      - Auth
+      summary: Create a brand or retailer account
+      description: '`profile` for a brand: `{name, gstin?, fssai_no?}`. For a retailer: `{shop_name, category, address,
+        pincode (6 digits), city?, lat?, lng?, shop_photo_url?}`.
+
+        The new brand or retailer is `pending` until an admin approves it. Admin accounts cannot be self-registered.
+
+        '
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - signup_token
+              - name
+              - role
+              - language
+              - profile
+              additionalProperties: false
+              properties:
+                signup_token:
+                  type: string
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                role:
+                  type: string
+                  enum:
+                  - brand
+                  - retailer
+                language:
+                  $ref: '#/components/schemas/Language'
+                profile:
+                  type: object
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Exchange a refresh token for a new pair
+      description: Refresh tokens are single use. Replaying a used one ends all sessions of that user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refresh_token
+              additionalProperties: false
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: Revoke a refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - refresh_token
+              additionalProperties: false
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ok'
+  /me:
+    get:
+      tags:
+      - Auth
+      summary: Current user and their brand or retailer profile
+      description: Roles all. `profile` is null for roles without one.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  profile:
+                    type: object
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Error'
+  /admin/approvals:
+    get:
+      tags:
+      - Admin
+      summary: Brands and retailers by approval status (default pending)
+      description: Role admin.
+      parameters:
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/ApprovalStatus'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  brands:
+                    type: array
+                    items:
+                      type: object
+                  retailers:
+                    type: array
+                    items:
+                      type: object
+        '403':
+          $ref: '#/components/responses/Error'
+  /admin/brands/{id}:
+    patch:
+      tags:
+      - Admin
+      summary: Approve, suspend or reset a brand
+      description: Role admin. Written to the audit log.
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusBody'
+      responses:
+        '200':
+          description: Updated brand
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/Error'
+  /admin/retailers/{id}:
+    patch:
+      tags:
+      - Admin
+      summary: Approve, suspend or reset a retailer
+      description: Role admin. Written to the audit log.
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusBody'
+      responses:
+        '200':
+          description: Updated retailer
+          content:
+            application/json:
+              schema:
+                type: object
+        '404':
+          $ref: '#/components/responses/Error'
+  /admin/dispatch:
+    post:
+      tags:
+      - Admin
+      summary: Send units to a retailer (at_brand -> in_transit)
+      description: 'Role admin. Idempotency-Key required. The list is de-duplicated and sorted by the server.
+
+        Errors: `NOT_AVAILABLE`, `EXPIRED`, `STOCK_LIMIT`, `CAPACITY_EXCEEDED`, `UNKNOWN_QR`, `REQUEST_ID_REUSED`.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - retailer_id
+              - qr_codes
+              additionalProperties: false
+              properties:
+                retailer_id:
+                  type: string
+                  format: uuid
+                qr_codes:
+                  $ref: '#/components/schemas/QrList'
+      responses:
+        '200':
+          description: Dispatched
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dispatch_id:
+                    type: string
+                    format: uuid
+                  units:
+                    type: integer
+                  status:
+                    type: string
+                    enum:
+                    - in_transit
+        '409':
+          $ref: '#/components/responses/Error'
+  /products:
+    get:
+      tags:
+      - Catalog
+      summary: Products (a brand sees its own; admin sees all, optional brand_id filter)
+      description: Roles brand, admin.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      - name: brand_id
+        in: query
+        description: Admin only. Ignored for brands.
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  next_cursor:
+                    type: string
+                    nullable: true
+    post:
+      tags:
+      - Catalog
+      summary: Create a product
+      description: Role brand. `retailer_margin_bps + platform_fee_bps` must not exceed 10000.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /products/{id}/batches:
+    post:
+      tags:
+      - Catalog
+      summary: Create a batch and its QR codes
+      description: Role brand, own product only (`NOT_ALLOWED` otherwise; the brand must be approved). Idempotency-Key
+        required; a retry returns the same codes.
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - batch_no
+              - mfg_date
+              - quantity
+              additionalProperties: false
+              properties:
+                batch_no:
+                  type: string
+                  maxLength: 64
+                mfg_date:
+                  type: string
+                  format: date
+                expiry_date:
+                  type: string
+                  format: date
+                quantity:
+                  type: integer
+                  minimum: 1
+                  maximum: 10000
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch:
+                    $ref: '#/components/schemas/Batch'
+                  qr_codes:
+                    type: array
+                    items:
+                      type: string
+        '403':
+          $ref: '#/components/responses/Error'
+  /stock/receive:
+    post:
+      tags:
+      - Stock
+      summary: Confirm units arrived (in_transit -> at_retailer)
+      description: Role retailer. Idempotency-Key required. Only units dispatched to this shop can be received (`NOT_IN_TRANSIT_TO_YOU`).
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - qr_codes
+              additionalProperties: false
+              properties:
+                qr_codes:
+                  $ref: '#/components/schemas/QrList'
+      responses:
+        '200':
+          description: Received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  units:
+                    type: integer
+                  status:
+                    type: string
+                    enum:
+                    - at_retailer
+        '409':
+          $ref: '#/components/responses/Error'
+  /stock:
+    get:
+      tags:
+      - Stock
+      summary: Units on the shelf, by product
+      description: Role retailer. `expiry_date` is the earliest expiry among the units left; `oldest_received_at`
+        the oldest receipt.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StockLine'
+                  next_cursor:
+                    type: string
+                    nullable: true
+  /units/{qr}:
+    get:
+      tags:
+      - Stock
+      summary: Look up a unit
+      description: Roles retailer (own units only, otherwise `UNKNOWN_QR`) and admin.
+      parameters:
+      - name: qr
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnitInfo'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sales:
+    post:
+      tags:
+      - Sales
+      summary: 'Record a scan sale (works offline: safe to retry)'
+      description: 'Role retailer. Calls `record_sale`. Retrying with the same `client_sale_id` returns the same
+        sale and books money once.
+
+        `sold_at` is the device time; values more than 5 minutes ahead or older than 30 days are rejected with `BAD_REQUEST`.
+
+        Errors: `UNKNOWN_QR`, `SALE_ID_REUSED`, `ALREADY_SOLD`, `NOT_IN_YOUR_STOCK`, `RETAILER_NOT_APPROVED`, `EXPIRED`,
+        `BAD_PRICE`.
+
+        Repeated invalid scans, prices far below MRP and sale bursts create fraud flags.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - qr_code
+              - client_sale_id
+              - price_paise
+              - sold_at
+              additionalProperties: false
+              properties:
+                qr_code:
+                  type: string
+                client_sale_id:
+                  type: string
+                  format: uuid
+                price_paise:
+                  type: integer
+                  minimum: 1
+                sold_at:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Sale (also returned on a retry)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /sales/{client_sale_id}:
+    get:
+      tags:
+      - Sales
+      summary: Did this offline sale land?
+      description: Role retailer, own sales.
+      parameters:
+      - name: client_sale_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/Error'
+  /home:
+    get:
+      tags:
+      - Money
+      summary: Retailer home
+      description: 'Role retailer. `today_sales_paise` is for today in IST, excluding reversed sales. `balance_paise`
+        is negative when the shop owes money.
+
+        Alerts: `{kind: payment_overdue, overdue_paise, since}`, `{kind: receive_pending, units}`, `{kind: expiring_soon,
+        units, within_days}`.
+
+        '
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  today_sales_paise:
+                    type: integer
+                  balance_paise:
+                    type: integer
+                  currency_code:
+                    type: string
+                  alerts:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - kind
+                      properties:
+                        kind:
+                          type: string
+                      additionalProperties: true
+  /wallet:
+    get:
+      tags:
+      - Money
+      summary: Balance and entries, newest first
+      description: Roles retailer and brand (each sees only its own). Brands also get `payable_paise`, the part
+        that can be paid out now.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+  /settlements:
+    get:
+      tags:
+      - Money
+      summary: 'Settlements of the caller (admin: all)'
+      description: Roles retailer, brand, admin.
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Settlement'
+                  next_cursor:
+                    type: string
+                    nullable: true
+    post:
+      tags:
+      - Money
+      summary: Pay what the shop owes
+      description: 'Role retailer. Idempotency-Key required; a retry returns the same settlement and payment link.
+        The amount, together with the shop''s open payments,
+
+        cannot exceed what it owes (`BAD_AMOUNT`). Open `payment_url` to pay; the wallet changes only when the gateway
+        webhook is verified.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount_paise
+              additionalProperties: false
+              properties:
+                amount_paise:
+                  type: integer
+                  minimum: 1
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  settlement:
+                    $ref: '#/components/schemas/Settlement'
+                  payment_url:
+                    type: string
+                    nullable: true
+        '422':
+          $ref: '#/components/responses/Error'
+  /webhooks/razorpay:
+    post:
+      tags:
+      - Webhooks
+      summary: Razorpay events (gateway only)
+      description: 'Verifies `X-Razorpay-Signature` (HMAC-SHA256 of the raw body) before anything else; failures
+        return 400 `INVALID_SIGNATURE`.
+
+        Events are stored by `X-Razorpay-Event-Id`, so repeats change nothing. Handles `payment.captured`, `order.paid`,
+        `payment.failed`.
+
+        A second real charge for a paid settlement (`DUPLICATE_PAYMENT`) is queued for refund, a wrong amount (`AMOUNT_MISMATCH`)
+        or unknown order is logged
+
+        for review; all of these answer 200 so the gateway stops retrying. Transient failures answer 5xx so it retries.
+
+        '
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Handled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  result:
+                    type: string
+                    enum:
+                    - confirmed
+                    - failed
+                    - ignored
+                    - duplicate
+                    - duplicate_payment
+                    - amount_mismatch
+                    - unknown_settlement
+        '400':
+          $ref: '#/components/responses/Error'
+  /disputes:
+    get:
+      tags:
+      - Disputes
+      summary: 'Disputes (retailer: own; admin: all)'
+      parameters:
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Dispute'
+                  next_cursor:
+                    type: string
+                    nullable: true
+    post:
+      tags:
+      - Disputes
+      summary: Raise a dispute
+      description: Role retailer. `qr_code`, if given, must be a unit that is or was in this shop's stock (`UNKNOWN_QR`
+        otherwise). `photo_url` must be https.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              additionalProperties: false
+              properties:
+                qr_code:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 1000
+                photo_url:
+                  type: string
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+  /admin/disputes/{id}:
+    patch:
+      tags:
+      - Disputes
+      summary: Resolve or reject an open dispute
+      description: Role admin. Written to the audit log. A closed dispute returns 409 `NOT_ALLOWED`.
+      parameters:
+      - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - resolved
+                  - rejected
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispute'
+  /brand/dashboard:
+    get:
+      tags:
+      - Brand
+      summary: Brand dashboard
+      description: Role brand. `stocked_units` counts units at retailers now; `sold_7d` excludes reversed sales.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dashboard'
+  /api-keys:
+    get:
+      tags:
+      - Integrations
+      summary: List tenant API keys
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+    post:
+      tags:
+      - Integrations
+      summary: Create scoped API key; secret is shown once
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, key_prefix, scopes, created_at, api_key, warning]
+                properties:
+                  id: {type: string, format: uuid}
+                  key_prefix: {type: string}
+                  scopes: {type: array, items: {type: string}}
+                  created_at: {type: string, format: date-time}
+                  api_key: {type: string}
+                  warning: {type: string}
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /api-keys/{id}:
+    delete:
+      tags:
+      - Integrations
+      summary: Revoke a tenant API key
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /partner-api/products:
+    get:
+      tags:
+      - Partner
+      summary: API-key authenticated product read endpoint
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+      security:
+      - ApiKey: []
+  /exports:
+    post:
+      tags:
+      - Integrations
+      summary: Create an asynchronous export job
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, kind, status, created_at]
+                properties:
+                  id: {type: string, format: uuid}
+                  kind: {type: string}
+                  status: {type: string}
+                  created_at: {type: string, format: date-time}
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /exports/{id}:
+    get:
+      tags:
+      - Integrations
+      summary: Read export job status
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /exports/{id}/download:
+    get:
+      tags:
+      - Integrations
+      summary: Download a completed private export before expiry
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /admin/kyc:
+    get:
+      tags:
+      - Admin
+      summary: List masked KYC documents awaiting review
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /admin/kyc/{id}:
+    patch:
+      tags:
+      - Admin
+      summary: Approve, reject or request more KYC information
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /retailer/kyc:
+    post:
+      tags:
+      - Operations
+      summary: Submit a KYC document reference with explicit consent
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /products/{id}:
+    patch:
+      tags:
+      - Operations
+      summary: Update an owned product
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /retailer/capacity:
+    get:
+      tags:
+      - Operations
+      summary: Read retailer capacity by brand
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /retailer/score:
+    get:
+      tags:
+      - Operations
+      summary: Read retailer trust score history
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /retailer/history:
+    get:
+      tags:
+      - Operations
+      summary: Read retailer return history
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /returns:
+    post:
+      tags:
+      - Operations
+      summary: Request return of owned stock units
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /settlement-preferences:
+    get:
+      tags:
+      - Operations
+      summary: Read settlement preferences
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+    put:
+      tags:
+      - Operations
+      summary: Update settlement preferences
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /webhook-endpoints:
+    get:
+      tags:
+      - Integrations
+      summary: List outbound webhook endpoints
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+    post:
+      tags:
+      - Integrations
+      summary: Create outbound webhook endpoint
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, url, events, active, secret, warning]
+                properties:
+                  id: {type: string, format: uuid}
+                  url: {type: string, format: uri}
+                  events: {type: array, items: {type: string}}
+                  active: {type: boolean}
+                  secret: {type: string}
+                  warning: {type: string}
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /webhook-endpoints/{id}:
+    delete:
+      tags:
+      - Integrations
+      summary: Disable outbound webhook endpoint
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /webhook-endpoints/{id}/deliveries:
+    get:
+      tags:
+      - Integrations
+      summary: Read webhook delivery history
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /lenders/{lender}/callback:
+    post:
+      tags:
+      - Integrations
+      summary: Receive signed, idempotent lender callback
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /finance/applications:
+    get:
+      tags:
+      - Integrations
+      summary: List finance applications for current retailer or admin
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /finance/applications/{id}/repayments:
+    get:
+      tags:
+      - Integrations
+      summary: List repayments for an owned finance application
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /partner/commissions:
+    get:
+      tags:
+      - Partner
+      summary: Read partner commission ledger
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /partner/payouts:
+    get:
+      tags:
+      - Partner
+      summary: List partner payouts
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+    post:
+      tags:
+      - Partner
+      summary: Request a payout against available commissions
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, amount_paise, status, requested_at]
+                properties:
+                  id: {type: string, format: uuid}
+                  amount_paise: {type: integer}
+                  status: {type: string}
+                  requested_at: {type: string, format: date-time}
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /reports/brand/daily:
+    get:
+      tags:
+      - Reports
+      summary: Read brand daily sales report
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /reports/retailer/daily:
+    get:
+      tags:
+      - Reports
+      summary: Read retailer daily sales report
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /admin/audit-log:
+    get:
+      tags:
+      - Admin
+      summary: Read administrative audit log
+      responses:
+        '200':
+          description: Successful response
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /uploads:
+    post:
+      tags:
+      - Catalog
+      summary: Upload a private, size-limited document
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, content_type, created_at]
+                properties:
+                  id: {type: string, format: uuid}
+                  content_type: {type: string}
+                  created_at: {type: string, format: date-time}
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /uploads/{id}:
+    get:
+      tags:
+      - Catalog
+      summary: Download an owned private upload
+      responses:
+        '200':
+          description: Successful response
+        '201':
+          description: Created
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /brand/documents:
+    get:
+      tags:
+      - Catalog
+      summary: List brand document metadata
+      responses:
+        '200':
+          description: Successful response
+        '201':
+          description: Created
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+    post:
+      tags:
+      - Catalog
+      summary: Submit a brand document upload
+      responses:
+        '200':
+          description: Successful response
+        '201':
+          description: Created
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+  /products/{id}/images:
+    post:
+      tags:
+      - Catalog
+      summary: Attach an owned private upload to a product
+      responses:
+        '200':
+          description: Successful response
+        '201':
+          description: Created
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /agents:
+    get:
+      tags: [Agents]
+      summary: List agents available to the authenticated role
+      responses:
+        '200':
+          description: Available agents
+        '401':
+          $ref: '#/components/responses/Error'
+  /agents/sales-insights:
+    post:
+      tags: [Agents]
+      summary: Query verified sales analytics
+      description: Read-only. Admin sees all data; brand and retailer queries are restricted to their authenticated tenant.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                from: {type: string, format: date-time}
+                to: {type: string, format: date-time}
+                days: {type: integer, minimum: 1, maximum: 365}
+      responses:
+        '200': {description: Sales analytics with source tables and integer paise amounts}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /agents/stock-advisor:
+    post:
+      tags: [Agents]
+      summary: Analyze unit inventory, sales velocity and expiry risk
+      description: Read-only. Reorder recommendations use target days of cover and product MOQ, not an unconfigured stock limit.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                retailer_id: {type: string, format: uuid}
+                target_days: {type: integer, minimum: 7, maximum: 60}
+      responses:
+        '200': {description: Inventory analysis}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /agents/retailer-support:
+    post:
+      tags: [Agents]
+      summary: Retrieve the authenticated retailer's orders and payments
+      description: Retailer-only, scoped to retailer_id from the access token. No cancellation or refund actions.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                limit: {type: integer, minimum: 1, maximum: 50}
+      responses:
+        '200': {description: Retailer orders and settlement records}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /agents/report:
+    post:
+      tags: [Agents]
+      summary: Build a daily or weekly business report
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                period: {type: string, enum: [daily, weekly]}
+                from: {type: string, format: date-time}
+                to: {type: string, format: date-time}
+      responses:
+        '200': {description: Report generated from database-backed agents}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A UUID generated by the client for this user action and reused on retries.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Phone:
+      type: string
+      pattern: ^\+[1-9][0-9]{7,14}$
+      example: '+919876543210'
+    Language:
+      type: string
+      enum:
+      - te
+      - hi
+      - en
+    ApprovalStatus:
+      type: string
+      enum:
+      - pending
+      - approved
+      - suspended
+    Ok:
+      type: object
+      properties:
+        ok:
+          type: boolean
+    StatusBody:
+      type: object
+      required:
+      - status
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+    QrList:
+      type: array
+      minItems: 1
+      maxItems: 5000
+      items:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{4,64}$
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+    ErrorCode:
+      type: string
+      description: 'Contract codes plus five additions: UNAUTHORIZED (401, bad or expired token), INVALID_OTP (401),
+        NOT_FOUND (404), INVALID_SIGNATURE (400, webhook), INTERNAL (500/502).
+
+        '
+      enum:
+      - UNKNOWN_QR
+      - SALE_ID_REUSED
+      - ALREADY_SOLD
+      - NOT_IN_YOUR_STOCK
+      - RETAILER_NOT_APPROVED
+      - EXPIRED
+      - BAD_PRICE
+      - BAD_REQUEST
+      - REQUEST_ID_REUSED
+      - OTP_RATE_LIMIT
+      - NOT_ALLOWED
+      - NOT_AVAILABLE
+      - NOT_IN_TRANSIT_TO_YOU
+      - UNIT_RESERVED
+      - STOCK_LIMIT
+      - CAPACITY_EXCEEDED
+      - RESTOCK_NOT_ALLOWED
+      - DONATE_NOT_ALLOWED
+      - OUT_OF_STOCK
+      - ORDER_CHANGED
+      - BAD_PROOF
+      - BUNDLE_MISMATCH
+      - UNKNOWN_SALE
+      - ALREADY_REVERSED
+      - BAD_AMOUNT
+      - UNKNOWN_SETTLEMENT
+      - AMOUNT_MISMATCH
+      - DUPLICATE_PAYMENT
+      - CAP_EXCEEDED
+      - FEATURE_DISABLED
+      - UNAUTHORIZED
+      - INVALID_OTP
+      - NOT_FOUND
+      - INVALID_SIGNATURE
+      - INTERNAL
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - admin
+          - brand
+          - retailer
+          - partner
+          - rider
+          - customer
+        language:
+          $ref: '#/components/schemas/Language'
+        country_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Tokens:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Access token (JWT, 15 minutes).
+        refresh_token:
+          type: string
+          description: Single-use, 30 days.
+        expires_in:
+          type: integer
+        user:
+          $ref: '#/components/schemas/User'
+    VerifyResult:
+      type: object
+      properties:
+        token:
+          type: string
+          nullable: true
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          nullable: true
+        signup_token:
+          type: string
+    RegisterResult:
+      allOf:
+      - $ref: '#/components/schemas/Tokens'
+      - type: object
+        properties:
+          profile:
+            type: object
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        brand_id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        name:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        mrp_paise:
+          type: integer
+        retailer_margin_bps:
+          type: integer
+        platform_fee_bps:
+          type: integer
+        delivery_fee_paise:
+          type: integer
+        currency_code:
+          type: string
+        tax_code:
+          type: string
+          nullable: true
+        shelf_life_days:
+          type: integer
+          nullable: true
+        min_remaining_days:
+          type: integer
+        moq:
+          type: integer
+        is_trial_pack:
+          type: boolean
+        warranty_days:
+          type: integer
+          nullable: true
+        disposal_info:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+    ProductInput:
+      type: object
+      required:
+      - sku
+      - name
+      - mrp_paise
+      - retailer_margin_bps
+      - platform_fee_bps
+      additionalProperties: false
+      properties:
+        sku:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        image_url:
+          type: string
+          pattern: ^https?://
+        mrp_paise:
+          type: integer
+          minimum: 1
+        retailer_margin_bps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        platform_fee_bps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        delivery_fee_paise:
+          type: integer
+          minimum: 0
+          default: 0
+        tax_code:
+          type: string
+        shelf_life_days:
+          type: integer
+          minimum: 1
+        min_remaining_days:
+          type: integer
+          minimum: 0
+          default: 0
+        moq:
+          type: integer
+          minimum: 1
+          default: 1
+        is_trial_pack:
+          type: boolean
+          default: false
+        warranty_days:
+          type: integer
+          minimum: 0
+        disposal_info:
+          type: string
+    Batch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        batch_no:
+          type: string
+        mfg_date:
+          type: string
+          format: date
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        quantity:
+          type: integer
+    ProductRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        name:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        mrp_paise:
+          type: integer
+        brand_name:
+          type: string
+    StockLine:
+      type: object
+      properties:
+        product:
+          $ref: '#/components/schemas/ProductRef'
+        units_left:
+          type: integer
+        oldest_received_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+    UnitInfo:
+      type: object
+      properties:
+        qr_code:
+          type: string
+        status:
+          type: string
+          enum:
+          - at_brand
+          - in_transit
+          - at_retailer
+          - sold
+          - returned
+          - damaged
+          - expired
+          - recycled
+          - donated
+          - lost
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        batch_no:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+          nullable: true
+        product:
+          $ref: '#/components/schemas/ProductRef'
+    Sale:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        qr_code:
+          type: string
+        retailer_id:
+          type: string
+          format: uuid
+        client_sale_id:
+          type: string
+          format: uuid
+        price_paise:
+          type: integer
+        retailer_paise:
+          type: integer
+        platform_paise:
+          type: integer
+        brand_paise:
+          type: integer
+        currency_code:
+          type: string
+        sold_at:
+          type: string
+          format: date-time
+    Wallet:
+      type: object
+      properties:
+        balance_paise:
+          type: integer
+          description: Negative = the party owes money.
+        currency_code:
+          type: string
+        payable_paise:
+          type: integer
+          description: Brands only.
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              kind:
+                type: string
+                enum:
+                - sale_due
+                - sale_revenue
+                - platform_fee
+                - payment
+                - adjustment
+                - risk_contribution
+                - claim_payout
+              amount_paise:
+                type: integer
+              currency_code:
+                type: string
+              sale_id:
+                type: string
+                format: uuid
+                nullable: true
+              settlement_id:
+                type: string
+                format: uuid
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+        next_cursor:
+          type: string
+          nullable: true
+    Settlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        party:
+          type: string
+          enum:
+          - retailer
+          - brand
+        party_id:
+          type: string
+          format: uuid
+        amount_paise:
+          type: integer
+        currency_code:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - paid
+          - failed
+        gateway_ref:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+    Dispute:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        retailer_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+          nullable: true
+        qr_code:
+          type: string
+          nullable: true
+        reason:
+          type: string
+        photo_url:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - open
+          - resolved
+          - rejected
+        created_at:
+          type: string
+          format: date-time
+    Dashboard:
+      type: object
+      properties:
+        stocked_units:
+          type: integer
+        sold_7d:
+          type: integer
+        by_product:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id:
+                type: string
+                format: uuid
+              sku:
+                type: string
+              name:
+                type: string
+              stocked_units:
+                type: integer
+              sold_7d:
+                type: integer
+        by_pincode:
+          type: array
+          items:
+            type: object
+            properties:
+              pincode:
+                type: string
+              stocked_units:
+                type: integer
+              sold_7d:
+                type: integer

@@ -1,0 +1,33 @@
+# Expects the database engineer's folder next to this one: ../database
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: demandly_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in .env}
+      POSTGRES_DB: demandly
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U demandly_owner -d demandly"], interval: 3s, timeout: 3s, retries: 20 }
+    ports: ["5432:5432"]
+  migrate:
+    image: postgres:16
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      POSTGRES_USER: demandly_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?set OWNER_DB_PASSWORD in .env}
+      POSTGRES_DB: demandly
+      API_DB_PASSWORD: ${API_DB_PASSWORD:?set API_DB_PASSWORD in .env}
+    volumes: ["../database:/database:ro", "./docker/migrate.sh:/migrate.sh:ro"]
+    command: ["bash", "/migrate.sh"]
+  api:
+    build: .
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    env_file: .env
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      DATABASE_URL: postgres://demandly_api:${API_DB_PASSWORD}@db:5432/demandly
+    ports: ["3000:3000"]
+    volumes: ["private_storage:/app/private-storage"]
+volumes:
+  pgdata:
+  private_storage:

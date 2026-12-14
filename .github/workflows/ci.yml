@@ -1,0 +1,68 @@
+name: Demandly checks
+on: [push, workflow_dispatch]
+
+env:
+  PGHOST: localhost
+  PGUSER: postgres
+  PGPASSWORD: postgres
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash database/run_all.sh
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install
+      - name: Frontend-to-backend route contract
+        run: |
+          python3 -m pip install pyyaml
+          python3 scripts/check_openapi.py
+          python3 scripts/check_frontend_routes.py
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - name: Integration tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/demandly_it
+          JWT_SECRET: ci-jwt-secret-ci-jwt-secret-ci-jwt-12
+          OTP_SECRET: ci-otp-secret-ci-otp-secret-ci-otp-34
+        run: |
+          createdb demandly_it
+          bash ../database/migrate.sh demandly_it
+          npm run test:integration
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter create . --project-name demandly --platforms=web
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build web --release
+      - uses: actions/upload-artifact@v4
+        with: { name: demandly-web, path: frontend/build/web }

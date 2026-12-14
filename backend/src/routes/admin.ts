@@ -1,0 +1,66 @@
+import type { FastifyInstance } from 'fastify';
+import type { Ctx } from '../context.js';
+import { AppError } from '../errors.js';
+import { me } from '../auth.js';
+import { audit } from '../audit.js';
+import { canonicalQrs, requestId } from '../util.js';
+
+const idParams = { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
+
+export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
+  const admin = ctx.auth.requireRole('admin');
+
+  app.get('/admin/approvals', {
+    preHandler: admin,
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { status: { enum: ['pending', 'approved', 'suspended'], default: 'pending' } } } },
+  }, async (req) => {
+    const { status } = req.query as { status: string };
+    const [brands, retailers] = await Promise.all([
+      ctx.db.query(`SELECT b.id, b.name, b.gstin, b.fssai_no, b.status, b.created_at, u.id AS user_id, u.name AS owner_name, u.phone
+                      FROM brands b JOIN users u ON u.id = b.user_id WHERE b.status = $1 ORDER BY b.created_at, b.id LIMIT 200`, [status]),
+      ctx.db.query(`SELECT r.id, r.shop_name, r.category, r.address, r.pincode, r.city, r.lat, r.lng, r.shop_photo_url, r.status, r.created_at,
+                           u.id AS user_id, u.name AS owner_name, u.phone
+                      FROM retailers r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at, r.id LIMIT 200`, [status]),
+    ]);
+    return { brands: brands.rows, retailers: retailers.rows };
+  });
+
+  for (const [path, table, cols] of [
+    ['brands', 'brands', 'id, name, gstin, fssai_no, status'],
+    ['retailers', 'retailers', 'id, shop_name, category, pincode, status'],
+  ] as const) {
+    app.patch(`/admin/${path}/:id`, {
+      preHandler: admin,
+      schema: { params: idParams, body: { type: 'object', required: ['status'], additionalProperties: false, properties: { status: { enum: ['pending', 'approved', 'suspended'] } } } },
+    }, async (req) => {
+      const { id } = req.params as { id: string };
+      const { status } = req.body as { status: string };
+      return ctx.db.tx(async (c) => {
+        const old = await c.query<{ status: string }>(`SELECT status FROM ${table} WHERE id = $1 FOR UPDATE`, [id]);
+        if (!old.rows[0]) throw new AppError('NOT_FOUND', 'Not found.');
+        const r = await c.query(`UPDATE ${table} SET status = $2 WHERE id = $1 RETURNING ${cols}`, [id, status]);
+        await audit(c, me(req).userId, `${table.slice(0, -1)}.status`, table, id, { from: old.rows[0].status, to: status });
+        return r.rows[0];
+      });
+    });
+  }
+
+  app.post('/admin/dispatch', {
+    preHandler: admin,
+    schema: { body: { type: 'object', required: ['retailer_id', 'qr_codes'], additionalProperties: false, properties: {
+      retailer_id: { type: 'string', format: 'uuid' },
+      qr_codes: { type: 'array', minItems: 1, maxItems: 5000, items: { type: 'string', pattern: '^[A-Za-z0-9_-]{4,64}$' } } } } },
+  }, async (req) => {
+    const reqId = requestId(req.headers);
+    const b = req.body as { retailer_id: string; qr_codes: string[] };
+    const qrs = canonicalQrs(b.qr_codes);
+    const actor = me(req).userId;
+    return ctx.db.tx(async (c) => {
+      const ex = await c.query<{ status: string }>('SELECT status FROM retailers WHERE id = $1', [b.retailer_id]);
+      if (!ex.rows[0]) throw new AppError('NOT_FOUND', 'Retailer not found.');
+      const r = await c.query<{ r: Record<string, unknown> }>('SELECT dispatch_units($1,$2,$3,$4) AS r', [reqId, b.retailer_id, qrs, actor]);
+      await audit(c, actor, 'stock.dispatch', 'retailers', b.retailer_id, { request_id: reqId, units: qrs.length });
+      return r.rows[0].r;
+    });
+  });
+}
