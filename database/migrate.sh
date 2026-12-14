@@ -7,9 +7,9 @@ export PGDATABASE="${1:-${PGDATABASE:-demandly}}"
 
 q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
 
-# CI / plain-Postgres only: stub the Supabase auth schema so migrations that
-# join auth.users (017+) can run. On real Supabase the schema already exists,
-# so this branch is skipped and needs no elevated permissions.
+# CI / plain-Postgres only: stub Supabase auth schema + users so migrations
+# that join auth.users (017+) can run. On real Supabase these already exist,
+# so the blocks below are skipped and need no elevated permissions.
 q -c "DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='auth') THEN
     CREATE SCHEMA auth;
@@ -17,9 +17,20 @@ q -c "DO \$\$ BEGIN
       id uuid PRIMARY KEY,
       phone text,
       phone_confirmed_at timestamptz,
+      email text,
+      email_confirmed_at timestamptz,
       deleted_at timestamptz
     );
   END IF;
+END \$\$;"
+
+# CI / plain-Postgres only: create app roles used by GRANT statements.
+# No-op on Supabase where these roles already exist.
+q -c "DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='demandly_api') THEN CREATE ROLE demandly_api NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='demandly_app') THEN CREATE ROLE demandly_app NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='demandly_kyc') THEN CREATE ROLE demandly_kyc NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='demandly_readonly') THEN CREATE ROLE demandly_readonly NOLOGIN; END IF;
 END \$\$;"
 
 q -c "CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())"
