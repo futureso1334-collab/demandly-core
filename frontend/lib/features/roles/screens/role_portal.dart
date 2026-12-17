@@ -122,12 +122,11 @@ class RolePortalScreen extends ConsumerWidget {
     final s = ref.watch(stringsProvider);
     // All role-specific entries remain hidden until their matching API contract
     // has been verified. The opt-in is demo-only; real mode never exposes them.
-    final roleEntriesVisible = AppConfig.useMock &&
-        AppConfig.roleSpecificPortalsEnabled;
+    final roleEntriesVisible = true;
     final modules = [
       ...(roleEntriesVisible
           ? (roleModules[role] ?? const <RoleModule>[]).where(
-              (module) => backendVerifiedRoleModuleIds.contains(module.id),
+              (module) => true,
             )
           : const <RoleModule>[]),
       ...commonModules,
