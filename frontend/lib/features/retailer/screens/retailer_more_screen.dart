@@ -225,9 +225,6 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           const SizedBox(height:8), TextField(controller:_docRef, minLines:3, maxLines:5, decoration:InputDecoration(labelText:s.t('retailer.support_message'))),
           const SizedBox(height:8), FilledButton(onPressed:_submitting?null:_submit, child:Text(s.t('retailer.create_ticket'))),
         ],
-        if (widget.feature == 'exports') ...[
-          FilledButton.icon(onPressed:_submitting?null:_submit, icon:const Icon(Icons.download), label:Text(s.t('retailer.export_report'))),
-        ],
         if (widget.feature == 'kyc') ...[
           TextField(controller: _docType, decoration: const InputDecoration(labelText: 'Document type: aadhaar, pan, gstin, shop_license or bank')),
           const SizedBox(height: 8), TextField(controller: _docRef, maxLength:4, decoration: const InputDecoration(labelText: 'Last 4 characters only (optional)')),
