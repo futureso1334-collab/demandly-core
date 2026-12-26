@@ -87,7 +87,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
  app.get('/reports/retailer/daily',{preHandler:ctx.auth.requireRole('retailer')},async req=>({items:(await ctx.db.query(`SELECT day,currency_code,units_sold,gross_paise,margin_paise FROM retailer_report WHERE retailer_id=$1 ORDER BY day DESC LIMIT 365`,[me(req).retailerId])).rows}));
  app.get('/admin/audit-log',{preHandler:ctx.auth.requireRole('admin')},async req=>{const n=Math.min(200,Math.max(1,Number((req.query as any).limit??100)||100));return{items:(await ctx.db.query(`SELECT id,actor_user_id,action,entity,entity_id,detail,created_at FROM audit_log ORDER BY id DESC LIMIT $1`,[n])).rows};});
 
- // Retailer order queue and OTP-verified fulfilment. Tenant ownership is always
+ 
+// Retailer order queue and OTP-verified fulfilment. Tenant ownership is always
  // derived from the access token; the OTP is HMACed exactly as on order creation.
  app.get('/orders',{preHandler:ctx.auth.requireRole('retailer'),schema:{querystring:listQuery}},async req=>{
   const p=me(req),q=req.query as {cursor?:string;limit:number},cur=decodeCursor<{t:string;id:string}>(q.cursor);
