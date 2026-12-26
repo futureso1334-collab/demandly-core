@@ -1,0 +1,17 @@
+# Environment files and local secrets
+backend.env
+.env
+*.env
+!*.env.example
+
+# Dependencies and generated build output
+node_modules/
+**/node_modules/
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+
+# Backend runtime artifacts
+backend/dist/
+backend/private-storage/
