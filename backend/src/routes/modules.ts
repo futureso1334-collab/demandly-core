@@ -40,7 +40,7 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
     ctx.db.query(`SELECT status FROM retailers WHERE id=$1`,[p.retailerId])
   ]);
   const items=rows.rows.slice(0,q.limit),latest=items[0] as any;
-  return {status:latest?.status??profile.rows[0]?.status??'pending',items,
+  return {status:latest?.status??'not_submitted',retailer_status:profile.rows[0]?.status??'pending',items,
     next_cursor:rows.rows.length>q.limit?encodeCursor({t:(items[items.length-1] as any).created_at,id:(items[items.length-1] as any).id}):null};
  });
  app.post('/retailer/kyc',{preHandler:ctx.auth.requireRole('retailer'),schema:{body:{type:'object',required:['doc_type','consent'],additionalProperties:false,properties:{doc_type:{enum:['aadhaar','pan','gstin','shop_license','bank']},last4:{type:'string',pattern:'^[0-9A-Z]{4}$'},upload_id:uuid,consent:{const:true}}}}},async req=>{const p=me(req),b=req.body as any;const r=await ctx.db.query(`INSERT INTO retailer_kyc(retailer_id,doc_type,last4,upload_id,consent_at) VALUES($1,$2,$3,$4,now()) RETURNING id,doc_type,status,created_at`,[p.retailerId,b.doc_type,b.last4??null,b.upload_id??null]);await ctx.db.query(`INSERT INTO kyc_review_events(actor_user_id,retailer_kyc_id,decision) VALUES($1,$2,'submitted')`,[p.userId,r.rows[0].id]);return r.rows[0];});
