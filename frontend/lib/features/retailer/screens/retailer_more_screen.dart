@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../account/account_screens.dart';
-import '../../agents/agent_center_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../auth/state/auth_controller.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/i18n/locale_controller.dart';
-import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/state_views.dart';
@@ -27,6 +23,12 @@ class RetailerMoreScreen extends ConsumerWidget {
       ('retailer.disputes_claims', Icons.report_problem_outlined, 'disputes'),
       ('retailer.shelf_capacity', Icons.inventory_2_outlined, 'capacity'),
       ('retailer.trust_score', Icons.stars, 'score'),
+      ('retailer.kyc', Icons.verified_user_outlined, 'kyc'),
+      ('retailer.orders', Icons.shopping_bag_outlined, 'orders'),
+      ('retailer.finance', Icons.account_balance_outlined, 'finance'),
+      ('retailer.support_center', Icons.support_agent, 'support'),
+      ('retailer.report_exports', Icons.download_outlined, 'exports'),
+      ('portal.notifications', Icons.notifications_outlined, 'notifications'),
       ('portal.profile', Icons.person_outline, 'profile'),
     ];
     return ListView(padding: const EdgeInsets.all(16), children: [
@@ -40,13 +42,9 @@ class RetailerMoreScreen extends ConsumerWidget {
           title: Text(s.t(item.$1)),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => item.$3 == 'agents'
-                ? const AgentCenterScreen()
-                : item.$3 == 'profile'
+            builder: (_) => item.$3 == 'profile'
                 ? const ProfileScreen()
-                : item.$3 == 'settings'
-                    ? const SettingsScreen()
-                    : RetailerFeatureScreen(feature: item.$3),
+                : RetailerFeatureScreen(feature: item.$3),
           )),
         )),
       const SizedBox(height: 16),
@@ -70,15 +68,14 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
   final _photoUrl = TextEditingController();
   final _docType = TextEditingController();
   final _docRef = TextEditingController();
-  XFile? _photo;
   bool _loading = true, _submitting = false, _loadingMore = false;
-  String? _error, _cursor;
+  String? _error, _cursor, _orderActionId;
   Map<String, dynamic> _data = {};
   List<dynamic> _items = [];
 
   String get _path => switch (widget.feature) {
     'history' => '/units/${Uri.encodeComponent(_qr.text.trim())}/history',
-    'returns' => '/returns',
+    'returns' => '/retailer/history',
     'disputes' => '/disputes',
     'kyc' => '/retailer/kyc',
     'capacity' => '/retailer/capacity',
@@ -86,12 +83,10 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
     'orders' => '/orders',
     'finance' => '/finance/offers',
     'support' => '/support/tickets',
-    'exports' => '/reports/retailer',
+    'exports' => '/reports/retailer/daily',
     'notifications' => '/notifications',
     'profile' => '/me',
-    'settings' => '/settings',
-    'offers' => '/promotions',
-    _ => '/reports/retailer',
+    _ => '/reports/retailer/daily',
   };
 
   @override
@@ -104,7 +99,10 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
 
   Future<void> _load({bool more = false}) async {
     if (more && (_cursor == null || _cursor!.isEmpty)) return;
-    setState(() { if (more) { _loadingMore = true; } else { _loading = true; _error = null; _cursor = null; _items = []; } });
+    setState(() {
+      if (more) { _loadingMore = true; }
+      else { _loading = true; _error = null; _cursor = null; _items = []; _data = {}; }
+    });
     try {
       final q = <String, String>{'limit': '25'};
       if (more) q['cursor'] = _cursor!;
@@ -116,29 +114,15 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
         _cursor = result['next_cursor']?.toString();
       });
     } catch (e) {
-      if (AppConfig.useMock && e is ApiException && ['NOT_AVAILABLE','NOT_FOUND'].contains(e.code)) {
-        final mock = switch (widget.feature) {
-          'orders' => {'items':[{'id':'ORD-1001','product':'Cargo Jacket','quantity':2,'status':'ready_for_pickup'}],'next_cursor':null},
-          'finance' => {'items':[{'id':'FIN-01','name':'Working capital offer','status':'eligible','description':'Demo only; regulated lender integration required'}],'next_cursor':null},
-          'support' => {'items':[{'id':'TKT-001','subject':'Retailer support','status':'open','updated_at':'2026-12-10'}],'next_cursor':null},
-          'notifications' => {'items':[],'next_cursor':null},
-          'profile' => {'name':'Retailer profile','status':'approved'},
-          'settings' => {'language':'en'},
-          _ => {'items':[{'id':'RPT-7D','name':'Last 7 days report','status':'ready'}],'next_cursor':null},
-        };
-        if (mounted) setState(() { _data=mock; _items=List<dynamic>.from(mock['items'] as List); _cursor=null; });
-      } else if (mounted) setState(() => _error = e is ApiException ? e.code : 'UNKNOWN');
-    } finally { if (mounted) setState(() { _loading = false; _loadingMore = false; }); }
+      if (mounted) setState(() => _error = e is ApiException ? e.code : 'UNKNOWN');
+    } finally {
+      if (mounted) setState(() { _loading = false; _loadingMore = false; });
+    }
   }
 
   Future<void> _lookupHistory() async {
     if (_qr.text.trim().isEmpty) return;
     await _load();
-  }
-
-  Future<void> _pickPhoto() async {
-    final file = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (file != null && mounted) setState(() => _photo = file);
   }
 
   Future<void> _submit() async {
@@ -149,13 +133,8 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
       if (feature == 'disputes') {
         final reason = _reason.text.trim();
         if (reason.length < 3) throw const ApiException('BAD_REQUEST', 'Reason is required');
-        // The backend contract accepts an HTTPS photo_url. The current OpenAPI
-        // has no upload endpoint; real mode therefore requires a hosted URL.
-        final photoUrl = AppConfig.useMock ? (_photo?.path ?? _photoUrl.text.trim()) : _photoUrl.text.trim();
-        if (!AppConfig.useMock && _photo != null && photoUrl.isEmpty) {
-          throw const ApiException('BAD_REQUEST', 'Upload the photo to secure storage and enter its HTTPS URL');
-        }
-        if (!AppConfig.useMock && photoUrl.isNotEmpty && !photoUrl.startsWith('https://')) {
+        final photoUrl = _photoUrl.text.trim();
+        if (photoUrl.isNotEmpty && !photoUrl.startsWith('https://')) {
           throw const ApiException('BAD_REQUEST', 'Photo URL must use HTTPS');
         }
         await api.post('/disputes', body: {
@@ -163,31 +142,45 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           'reason': reason,
           if (photoUrl.isNotEmpty) 'photo_url': photoUrl,
         });
-      } else if (feature == 'returns') {
-        await api.post('/returns', body: {'qr_code': _qr.text.trim(), 'reason': _reason.text.trim()});
       } else if (feature == 'kyc') {
-        await api.post('/retailer/kyc', body: {'document_type': _docType.text.trim(), 'document_reference': _docRef.text.trim()});
+        final docType = _docType.text.trim().toLowerCase();
+        const allowed = {'aadhaar', 'pan', 'gstin', 'shop_license', 'bank'};
+        if (!allowed.contains(docType)) throw const ApiException('BAD_REQUEST', 'Choose a supported document type');
+        final last4 = _docRef.text.trim().toUpperCase();
+        if (last4.isNotEmpty && !RegExp(r'^[0-9A-Z]{4}$').hasMatch(last4)) {
+          throw const ApiException('BAD_REQUEST', 'Enter only the final four characters, not the full document number');
+        }
+        await api.post('/retailer/kyc', body: {
+          'doc_type': docType,
+          'consent': true,
+          if (last4.isNotEmpty) 'last4': last4,
+        });
       } else if (feature == 'orders') {
-        await api.post('/orders/fulfil', body: {'order_reference': _reason.text.trim()});
+        final orderId = _reason.text.trim();
+        final otp = _docRef.text.trim();
+        if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(orderId) || !RegExp(r'^[0-9]{6}$').hasMatch(otp)) {
+          throw const ApiException('BAD_REQUEST', 'Enter the order ID and six-digit customer pickup OTP');
+        }
+        _orderActionId ??= const Uuid().v4();
+        await api.post('/orders/fulfil', body: {'order_id': orderId, 'otp': otp}, idempotencyKey: _orderActionId);
+        _orderActionId = null;
       } else if (feature == 'support') {
-        await api.post('/support/tickets', body: {'subject': _reason.text.trim(), 'message': _docRef.text.trim()});
+        final subject = _reason.text.trim(), message = _docRef.text.trim();
+        if (subject.length < 3 || message.isEmpty) throw const ApiException('BAD_REQUEST', 'Subject and message are required');
+        await api.post('/support/tickets', body: {'subject': subject, 'message': message});
       } else if (feature == 'exports') {
-        await api.post('/exports', body: {'report_type':'retailer','period':'last_7_days'});
+        await api.post('/exports', body: {'kind': 'report', 'params': {'scope': 'retailer', 'period': 'last_7_days'}});
       }
       if (mounted) {
         _reason.clear(); _qr.clear(); _photoUrl.clear(); _docType.clear(); _docRef.clear();
-        setState(() => _photo = null);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ref.read(stringsProvider).t('retailer.saved_success'))));
         await _load();
       }
     } catch (e) {
-      if (AppConfig.useMock && e is ApiException && ['NOT_AVAILABLE','NOT_FOUND'].contains(e.code)) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ref.read(stringsProvider).t('retailer.saved_success'))));
-        await _load();
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is ApiException ? ref.read(stringsProvider).t('error.${e.code}') : e.toString())));
-      }
-    } finally { if (mounted) setState(() => _submitting = false); }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is ApiException ? ref.read(stringsProvider).t('error.${e.code}') : e.toString())));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -197,7 +190,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
       'history' => 'retailer.unit_history', 'returns' => 'retailer.returns',
       'disputes' => 'retailer.disputes_claims', 'kyc' => 'retailer.kyc',
       'capacity' => 'retailer.shelf_capacity', 'score' => 'retailer.trust_score',
-      'offers' => 'retailer.offers', 'orders'=>'retailer.orders', 'finance'=>'retailer.finance', 'support'=>'retailer.support_center', 'exports'=>'retailer.report_exports', 'notifications'=>'portal.notifications', 'profile'=>'portal.profile', 'settings'=>'portal.settings', _ => 'retailer.reports',
+      'orders'=>'retailer.orders', 'finance'=>'retailer.finance', 'support'=>'retailer.support_center', 'exports'=>'retailer.report_exports', 'notifications'=>'portal.notifications', 'profile'=>'portal.profile', _ => 'retailer.reports',
     };
     if (_loading && _items.isEmpty && _data.isEmpty && widget.feature != 'history') return const LoadingView();
     if (_error != null && _items.isEmpty && _data.isEmpty) return ErrorView(error: ApiException(_error!, s.t('error.$_error')), onRetry: _load);
@@ -213,14 +206,13 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           const SizedBox(height: 8),
           TextField(controller: _reason, minLines: 2, maxLines: 4, decoration: InputDecoration(labelText: s.t('retailer.reason'), helperText: widget.feature == 'returns' ? s.t('retailer.return_reason_hint') : null)),
           if (widget.feature == 'disputes') ...[
-            const SizedBox(height: 8), OutlinedButton.icon(onPressed: _pickPhoto, icon: const Icon(Icons.photo_library_outlined), label: Text(s.t('retailer.attach_photo'))),
-            if (_photo != null) ListTile(leading: const Icon(Icons.image), title: Text(_photo!.name), subtitle: Text(s.t('retailer.photo_selected'))),
-            if (!AppConfig.useMock) TextField(controller: _photoUrl, decoration: InputDecoration(labelText: s.t('retailer.photo_https_url'), helperText: s.t('retailer.photo_upload_note'))),
+            const SizedBox(height: 8), TextField(controller: _photoUrl, decoration: InputDecoration(labelText: s.t('retailer.photo_https_url'), helperText: s.t('retailer.photo_upload_note'))),
           ],
           const SizedBox(height: 8), FilledButton(onPressed: _submitting ? null : _submit, child: Text(s.t(widget.feature == 'returns' ? 'retailer.request_return' : 'retailer.submit_dispute'))),
         ],
         if (widget.feature == 'orders') ...[
-          TextField(controller:_reason, decoration:InputDecoration(labelText:s.t('retailer.order_reference'))),
+          TextField(controller:_reason, decoration:const InputDecoration(labelText:'Order ID (UUID)')),
+          const SizedBox(height:8), TextField(controller:_docRef, keyboardType:TextInputType.number, maxLength:6, decoration:const InputDecoration(labelText:'Customer pickup OTP')),
           const SizedBox(height:8), FilledButton(onPressed:_submitting?null:_submit, child:Text(s.t('retailer.fulfil_order'))),
         ],
         if (widget.feature == 'support') ...[
@@ -232,27 +224,22 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           FilledButton.icon(onPressed:_submitting?null:_submit, icon:const Icon(Icons.download), label:Text(s.t('retailer.export_report'))),
         ],
         if (widget.feature == 'kyc') ...[
-          TextField(controller: _docType, decoration: InputDecoration(labelText: s.t('retailer.document_type'))),
-          const SizedBox(height: 8), TextField(controller: _docRef, decoration: InputDecoration(labelText: s.t('retailer.document_reference'))),
+          TextField(controller: _docType, decoration: const InputDecoration(labelText: 'Document type: aadhaar, pan, gstin, shop_license or bank')),
+          const SizedBox(height: 8), TextField(controller: _docRef, maxLength:4, decoration: const InputDecoration(labelText: 'Last 4 characters only (optional)')),
           const SizedBox(height: 8), FilledButton(onPressed: _submitting ? null : _submit, child: Text(s.t('retailer.submit_kyc'))),
         ],
         if (widget.feature == 'score' && _data.isNotEmpty) ...[
-          Card(child: ListTile(leading: const Icon(Icons.stars, color: AppColors.primary), title: Text('${_data['score'] ?? _data['trust_score'] ?? '—'}'), subtitle: Text(s.t('retailer.trust_score')))),
-          for (final entry in _data.entries.where((e) => e.key != 'score' && e.key != 'trust_score')) ListTile(title: Text(entry.key.replaceAll('_', ' ')), trailing: Text('${entry.value}')),
+          Card(child: ListTile(leading: const Icon(Icons.stars, color: AppColors.primary), title: Text('${_data['score'] ?? '—'}'), subtitle: Text(s.t('retailer.trust_score')))),
+          for (final key in ['scan_accuracy','availability','conversion','payment','damage_returns','feedback','computed_at']) if (_data[key] != null) ListTile(title: Text(key.replaceAll('_', ' ')), trailing: Text('${_data[key]}')),
         ],
-        if (widget.feature == 'capacity' && _data.isNotEmpty) Text('${s.t('retailer.current_capacity')}: ${_data['shelf_capacity_units'] ?? '—'}'),
+        if (widget.feature == 'capacity' && _data.isNotEmpty) Text('${s.t('retailer.current_capacity')}: ${_data['shelf_capacity_units'] ?? '—'} · Used: ${_data['used_units'] ?? '—'}'),
         if (widget.feature == 'kyc' && _data.isNotEmpty) Text('${s.t('retailer.kyc_status')}: ${_data['status'] ?? '—'}'),
-        if (widget.feature == 'offers' && _items.isEmpty && _data.isNotEmpty) ...[
-          for (final offer in (_data['offers'] as List? ?? [])) _itemCard(offer, s),
-        ],
         if (_loading) const LinearProgressIndicator(),
-        if (_items.isEmpty && ['history','disputes','returns','offers'].contains(widget.feature) && !_loading)
+        if (_items.isEmpty && ['history','disputes','returns','orders','finance','support','exports','notifications','kyc'].contains(widget.feature) && !_loading)
           Padding(padding: const EdgeInsets.all(20), child: Text(s.t('common.empty.message'))),
         for (final item in _items) _itemCard(item, s),
         if (_cursor != null && _cursor!.isNotEmpty)
           Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: OutlinedButton(onPressed: _loadingMore ? null : () => _load(more: true), child: _loadingMore ? const CircularProgressIndicator() : Text(s.t('common.load_more')))),
-        if (widget.feature == 'reports' && _data.isNotEmpty && _items.isEmpty)
-          for (final entry in _data.entries) Card(child: ListTile(title: Text(entry.key.replaceAll('_', ' ')), trailing: Text('${entry.value}'))),
       ])),
     );
   }
@@ -263,7 +250,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
     final subtitle = item.entries.where((e) => e.key != 'id').map((e) => '${e.key.replaceAll('_', ' ')}: ${e.value}').take(3).join(' · ');
     final paise = item['amount_paise'];
     return Card(child: ListTile(
-      leading: Icon(widget.feature == 'offers' ? Icons.local_offer : widget.feature == 'returns' ? Icons.assignment_return : Icons.receipt_long),
+      leading: Icon(widget.feature == 'returns' ? Icons.assignment_return : Icons.receipt_long),
       title: Text(title.toString()),
       subtitle: Text([if (subtitle.isNotEmpty) subtitle, if (paise is num) Money.inr(paise.toInt()).format()].join('\n')),
       isThreeLine: true,
