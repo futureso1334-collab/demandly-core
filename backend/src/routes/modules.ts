@@ -135,19 +135,19 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
  app.get('/notifications',{preHandler:ctx.auth.requireRole('retailer'),schema:{querystring:listQuery}},async req=>{
   const p=me(req),q=req.query as {cursor?:string;limit:number},cur=decodeCursor<{t:string;id:string}>(q.cursor);
   const rows=await ctx.db.query(`SELECT * FROM (
-    SELECT m.id::text AS id,m.created_at,'stock_'||m.status AS kind,'Stock update'::text AS title,m.status::text AS detail
+    SELECT m.id::text AS id,m.created_at,'stock_'||m.status::text AS kind,'Stock update'::text AS title,m.status::text AS detail
       FROM stock_movements m WHERE m.retailer_id=$1
     UNION ALL
     SELECT s.id::text,s.sold_at,'sale_recorded','Sale recorded',s.price_paise::text FROM sales s WHERE s.retailer_id=$1
     UNION ALL
-    SELECT st.id::text,st.created_at,'settlement_'||st.status,'Settlement update',st.amount_paise::text
+    SELECT st.id::text,st.created_at,'settlement_'||st.status::text,'Settlement update',st.amount_paise::text
       FROM settlements st WHERE st.party='retailer' AND st.party_id=$1
     UNION ALL
-    SELECT d.id::text,d.created_at,'dispute_'||d.status,'Dispute update',d.reason FROM disputes d WHERE d.retailer_id=$1
+    SELECT d.id::text,d.created_at,'dispute_'||d.status::text,'Dispute update',d.reason FROM disputes d WHERE d.retailer_id=$1
     UNION ALL
-    SELECT o.id::text,o.created_at,'order_'||o.status,'Order update',o.fulfilment FROM orders o WHERE o.retailer_id=$1
+    SELECT o.id::text,o.created_at,'order_'||o.status::text,'Order update',o.fulfilment FROM orders o WHERE o.retailer_id=$1
     UNION ALL
-    SELECT k.id::text,k.created_at,'kyc_'||k.status,'KYC update',k.doc_type FROM retailer_kyc k WHERE k.retailer_id=$1
+    SELECT k.id::text,k.created_at,'kyc_'||k.status::text,'KYC update',k.doc_type FROM retailer_kyc k WHERE k.retailer_id=$1
   ) events WHERE ($2::timestamptz IS NULL OR (created_at,id)<($2,$3))
   ORDER BY created_at DESC,id DESC LIMIT $4`,[p.retailerId,cur?.t??null,cur?.id??null,q.limit+1]);
   const items=rows.rows.slice(0,q.limit),last=items[items.length-1] as any;
