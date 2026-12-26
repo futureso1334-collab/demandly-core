@@ -2,8 +2,8 @@
 """Ensure menu entries that can render have matching OpenAPI operations.
 
 Role-specific generic portal entries are deliberately hidden by a default-OFF,
-mock-only feature gate. Brand workspace screens are also behind that gate; every
-screen actually registered in its menu is inspected for literal API targets.
+mock-only feature gate. Brand workspace screens are also behind that gate. The
+retailer menu is checked independently and must not substitute demo data.
 """
 from pathlib import Path
 import re
@@ -110,4 +110,4 @@ if errors:
     for error in errors:
         print(' -', error)
     sys.exit(1)
-print(f'Frontend route contract: PASS ({len(constructors)} registered brand screens; common menus checked)')
+print(f'Frontend route contract: PASS ({len(constructors)} registered brand screens; common and retailer menus checked)')
