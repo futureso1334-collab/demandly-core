@@ -24,13 +24,14 @@ class RetailerMoreScreen extends ConsumerWidget {
     final entries = <(String, IconData, String)>[
       // Only routes with a matching backend/OpenAPI operation are exposed.
       ('retailer.disputes_claims', Icons.report_problem_outlined, 'disputes'),
+      ('retailer.unit_history', Icons.history, 'history'),
       ('retailer.shelf_capacity', Icons.inventory_2_outlined, 'capacity'),
       ('retailer.trust_score', Icons.stars, 'score'),
       ('retailer.kyc', Icons.verified_user_outlined, 'kyc'),
       ('retailer.orders', Icons.shopping_bag_outlined, 'orders'),
       ('retailer.finance', Icons.account_balance_outlined, 'finance'),
       ('retailer.support_center', Icons.support_agent, 'support'),
-      ('retailer.report_exports', Icons.download_outlined, 'exports'),
+      ('retailer.reports', Icons.bar_chart, 'reports'),
       ('portal.notifications', Icons.notifications_outlined, 'notifications'),
       ('portal.profile', Icons.person_outline, 'profile'),
     ];
@@ -88,7 +89,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
     'orders' => '/orders',
     'finance' => '/finance/offers',
     'support' => '/support/tickets',
-    'exports' => '/reports/retailer/daily',
+    'reports' => '/reports/retailer/daily',
     'notifications' => '/notifications',
     'profile' => '/me',
     _ => '/reports/retailer/daily',
@@ -174,8 +175,6 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
         final subject = _reason.text.trim(), message = _docRef.text.trim();
         if (subject.length < 3 || message.isEmpty) throw const ApiException('BAD_REQUEST', 'Subject and message are required');
         await api.post('/support/tickets', body: {'subject': subject, 'message': message});
-      } else if (feature == 'exports') {
-        await api.post('/exports', body: {'kind': 'report', 'params': {'scope': 'retailer', 'period': 'last_7_days'}});
       }
       if (mounted) {
         _reason.clear(); _qr.clear(); _photoUrl.clear(); _docType.clear(); _docRef.clear(); _kycConsent = false;
@@ -196,7 +195,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
       'history' => 'retailer.unit_history', 'returns' => 'retailer.returns',
       'disputes' => 'retailer.disputes_claims', 'kyc' => 'retailer.kyc',
       'capacity' => 'retailer.shelf_capacity', 'score' => 'retailer.trust_score',
-      'orders'=>'retailer.orders', 'finance'=>'retailer.finance', 'support'=>'retailer.support_center', 'exports'=>'retailer.report_exports', 'notifications'=>'portal.notifications', 'profile'=>'portal.profile', _ => 'retailer.reports',
+      'orders'=>'retailer.orders', 'finance'=>'retailer.finance', 'support'=>'retailer.support_center', 'reports'=>'retailer.reports', 'notifications'=>'portal.notifications', 'profile'=>'portal.profile', _ => 'retailer.reports',
     };
     if (_loading && _items.isEmpty && _data.isEmpty && widget.feature != 'history') return const LoadingView();
     if (_error != null && _items.isEmpty && _data.isEmpty) return ErrorView(error: ApiException(_error!, s.t('error.$_error')), onRetry: _load);
@@ -242,7 +241,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
         if (widget.feature == 'capacity' && _data.isNotEmpty) Text('${s.t('retailer.current_capacity')}: ${_data['shelf_capacity_units'] ?? '—'} · Used: ${_data['used_units'] ?? '—'}'),
         if (widget.feature == 'kyc' && _data.isNotEmpty) Text('${s.t('retailer.kyc_status')}: ${_data['status'] ?? '—'}'),
         if (_loading) const LinearProgressIndicator(),
-        if (_items.isEmpty && ['history','disputes','returns','orders','finance','support','exports','notifications','kyc'].contains(widget.feature) && !_loading)
+        if (_items.isEmpty && ['history','disputes','returns','orders','finance','support','reports','notifications','kyc'].contains(widget.feature) && !_loading)
           Padding(padding: const EdgeInsets.all(20), child: Text(s.t('common.empty.message'))),
         for (final item in _items) _itemCard(item, s),
         if (_cursor != null && _cursor!.isNotEmpty)
@@ -253,7 +252,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
 
   Widget _itemCard(dynamic raw, dynamic s) {
     final item = raw is Map ? raw : {'value': raw};
-    final title = item['product_name'] ?? item['title'] ?? item['kind'] ?? item['qr_code'] ?? item['id'] ?? item['name'] ?? s.t('retailer.record');
+    final title = item['product_name'] ?? item['lender_name'] ?? item['day'] ?? item['title'] ?? item['kind'] ?? item['qr_code'] ?? item['id'] ?? item['name'] ?? s.t('retailer.record');
     final subtitle = item.entries.where((e) => e.key != 'id').map((e) => '${e.key.replaceAll('_', ' ')}: ${e.value}').take(3).join(' · ');
     final paise = item['amount_paise'];
     return Card(child: ListTile(
