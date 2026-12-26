@@ -74,6 +74,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
   final _docRef = TextEditingController();
   bool _loading = true, _submitting = false, _loadingMore = false;
   String? _error, _cursor, _orderActionId;
+  bool _kycConsent = false;
   Map<String, dynamic> _data = {};
   List<dynamic> _items = [];
 
@@ -147,6 +148,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           if (photoUrl.isNotEmpty) 'photo_url': photoUrl,
         });
       } else if (feature == 'kyc') {
+        if (!_kycConsent) throw const ApiException('BAD_REQUEST', 'Explicit KYC consent is required');
         final docType = _docType.text.trim().toLowerCase();
         const allowed = {'aadhaar', 'pan', 'gstin', 'shop_license', 'bank'};
         if (!allowed.contains(docType)) throw const ApiException('BAD_REQUEST', 'Choose a supported document type');
@@ -176,7 +178,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
         await api.post('/exports', body: {'kind': 'report', 'params': {'scope': 'retailer', 'period': 'last_7_days'}});
       }
       if (mounted) {
-        _reason.clear(); _qr.clear(); _photoUrl.clear(); _docType.clear(); _docRef.clear();
+        _reason.clear(); _qr.clear(); _photoUrl.clear(); _docType.clear(); _docRef.clear(); _kycConsent = false;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ref.read(stringsProvider).t('retailer.saved_success'))));
         await _load();
       }
@@ -215,8 +217,8 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
           const SizedBox(height: 8), FilledButton(onPressed: _submitting ? null : _submit, child: Text(s.t(widget.feature == 'returns' ? 'retailer.request_return' : 'retailer.submit_dispute'))),
         ],
         if (widget.feature == 'orders') ...[
-          TextField(controller:_reason, decoration:const InputDecoration(labelText:'Order ID (UUID)')),
-          const SizedBox(height:8), TextField(controller:_docRef, keyboardType:TextInputType.number, maxLength:6, decoration:const InputDecoration(labelText:'Customer pickup OTP')),
+          TextField(controller:_reason, onChanged: (_) => _orderActionId = null, decoration:const InputDecoration(labelText:'Order ID (UUID)')),
+          const SizedBox(height:8), TextField(controller:_docRef, onChanged: (_) => _orderActionId = null, keyboardType:TextInputType.number, maxLength:6, decoration:const InputDecoration(labelText:'Customer pickup OTP')),
           const SizedBox(height:8), FilledButton(onPressed:_submitting?null:_submit, child:Text(s.t('retailer.fulfil_order'))),
         ],
         if (widget.feature == 'support') ...[
@@ -230,6 +232,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
         if (widget.feature == 'kyc') ...[
           TextField(controller: _docType, decoration: const InputDecoration(labelText: 'Document type: aadhaar, pan, gstin, shop_license or bank')),
           const SizedBox(height: 8), TextField(controller: _docRef, maxLength:4, decoration: const InputDecoration(labelText: 'Last 4 characters only (optional)')),
+          CheckboxListTile(value: _kycConsent, onChanged: (value) => setState(() => _kycConsent = value ?? false), contentPadding: EdgeInsets.zero, title: const Text('I consent to processing this KYC submission')),
           const SizedBox(height: 8), FilledButton(onPressed: _submitting ? null : _submit, child: Text(s.t('retailer.submit_kyc'))),
         ],
         if (widget.feature == 'score' && _data.isNotEmpty) ...[
