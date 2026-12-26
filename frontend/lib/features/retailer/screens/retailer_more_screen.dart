@@ -110,7 +110,7 @@ class _RetailerFeatureScreenState extends ConsumerState<RetailerFeatureScreen> {
       else { _loading = true; _error = null; _cursor = null; _items = []; _data = {}; }
     });
     try {
-      final q = <String, String>{'limit': '25'};
+      final q = <String, String>{};
       if (more) q['cursor'] = _cursor!;
       final result = await ref.read(apiClientProvider).get(_path, query: q);
       if (mounted) setState(() {
