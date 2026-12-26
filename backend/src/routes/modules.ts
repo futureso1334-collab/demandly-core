@@ -58,13 +58,13 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
   ]);
   const summary=totals.rows[0]??{};
   return {items:caps.rows,shelf_capacity_units:summary.shelf_capacity_units??null,used_units:summary.used_units??0,available_units:summary.shelf_capacity_units==null?null:Math.max(0,summary.shelf_capacity_units-summary.used_units)};
- }));
+ });
  app.get('/retailer/score',{preHandler:ctx.auth.requireRole('retailer')},async req=>{
   const rows=await ctx.db.query(`SELECT scan_accuracy,availability,conversion,payment,damage_returns,feedback,total,computed_at
     FROM retailer_scores WHERE retailer_id=$1 ORDER BY computed_at DESC LIMIT 20`,[me(req).retailerId]);
   const latest=rows.rows[0]??null;
   return {score:latest?.total??null,trust_score:latest?.total??null,...(latest??{}),items:rows.rows};
- }));
+ });
  app.get('/retailer/history',{preHandler:ctx.auth.requireRole('retailer')},async req=>({items:(await ctx.db.query(`SELECT id,status,created_at FROM returns WHERE retailer_id=$1 ORDER BY created_at DESC LIMIT 100`,[me(req).retailerId])).rows}));
  app.get('/settlement-preferences',{preHandler:ctx.auth.requireRole('brand','retailer')},async req=>{const p=me(req),party=p.role==='brand'?'brand':'retailer',id=p.brandId??p.retailerId;return(await ctx.db.query(`SELECT cycle,weekday FROM settlement_preferences WHERE party=$1 AND party_id=$2`,[party,id])).rows[0]??{cycle:'weekly',weekday:null};});
  app.put('/settlement-preferences',{preHandler:ctx.auth.requireRole('brand','retailer'),schema:{body:{type:'object',required:['cycle'],additionalProperties:false,properties:{cycle:{enum:['daily','weekly']},weekday:{type:'integer',minimum:1,maximum:7}}}}},async req=>{const p=me(req),b=req.body as any,party=p.role==='brand'?'brand':'retailer',id=p.brandId??p.retailerId;if(b.cycle==='weekly'&&!b.weekday)throw new AppError('BAD_REQUEST','weekday required for weekly.');await ctx.db.query(`INSERT INTO settlement_preferences(party,party_id,cycle,weekday) VALUES($1,$2,$3,$4) ON CONFLICT(party,party_id) DO UPDATE SET cycle=excluded.cycle,weekday=excluded.weekday`,[party,id,b.cycle,b.weekday??null]);return{ok:true};});
