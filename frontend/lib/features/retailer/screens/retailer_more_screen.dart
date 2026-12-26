@@ -6,14 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_exception.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../../core/i18n/locale_controller.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/money/money.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/state_views.dart';
 
 /// Retailer tools not placed in the five-item primary navigation.
-/// Every request goes through the shared ApiClient. Endpoints absent from the
-/// current backend OpenAPI are mock-backed and listed in STATUS.md.
+/// Every visible feature is backed by an authenticated backend endpoint; this
+/// screen never substitutes seeded demo data when an API request fails.
 class RetailerMoreScreen extends ConsumerWidget {
   const RetailerMoreScreen({super.key});
 
@@ -33,6 +34,7 @@ class RetailerMoreScreen extends ConsumerWidget {
       ('portal.notifications', Icons.notifications_outlined, 'notifications'),
       ('portal.profile', Icons.person_outline, 'profile'),
     ];
+    if (!AppConfig.financeEnabled) entries.removeWhere((item) => item.$3 == 'finance');
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(s.t('retailer.more_title'), style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
