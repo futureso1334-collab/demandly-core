@@ -159,7 +159,7 @@ class _RetailerStockState extends ConsumerState<RetailerStock> {
   Future<void> _load({bool more=false}) async {
     if (more && (cursor == null || cursor!.isEmpty)) return;
     setState(() { if (more) { loadingMore=true; } else { loading=true;error=null;cursor=null;items=[]; } });
-    try { final q=<String,String>{'limit':'25'}; if(more)q['cursor']=cursor!; final r=await ref.read(apiClientProvider).get('/stock',query:q); items=[...items,...((r['items'] as List?)??[])]; cursor=r['next_cursor']?.toString(); }
+    try { final q=<String,String>{}; if(more)q['cursor']=cursor!; final r=await ref.read(apiClientProvider).get('/stock',query:q); items=[...items,...((r['items'] as List?)??[])]; cursor=r['next_cursor']?.toString(); }
     catch(e){error=e is ApiException?e.code:'UNKNOWN';}
     finally{if(mounted)setState(()=>loading=false); if(mounted)setState(()=>loadingMore=false);}
   }
@@ -205,22 +205,22 @@ class _RetailerWalletState extends ConsumerState<RetailerWallet> {
     setState(() { loading = true; error = null; });
     try {
       final api = ref.read(apiClientProvider);
-      data = await api.get('/wallet', query: {'limit':'25'});
+      data = await api.get('/wallet');
       entries = (data['entries'] as List?) ?? []; walletCursor = data['next_cursor']?.toString();
-      final result = await api.get('/settlements', query: {'limit':'25'});
+      final result = await api.get('/settlements');
       settlements = (result['items'] as List?) ?? []; settlementCursor = result['next_cursor']?.toString();
     } catch (e) { error = e is ApiException ? e.code : 'UNKNOWN'; }
     finally { if (mounted) setState(() => loading = false); }
   }
   Future<void> _loadMoreWallet() async {
     if(walletCursor==null||walletCursor!.isEmpty)return; setState(()=>loadingMoreEntries=true);
-    try { final r=await ref.read(apiClientProvider).get('/wallet',query:{'limit':'25','cursor':walletCursor!}); entries=[...entries,...((r['entries'] as List?)??[])]; walletCursor=r['next_cursor']?.toString(); }
+    try { final r=await ref.read(apiClientProvider).get('/wallet',query:{'cursor':walletCursor!}); entries=[...entries,...((r['entries'] as List?)??[])]; walletCursor=r['next_cursor']?.toString(); }
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(errorMessage(ref.read(stringsProvider),e))));}
     finally{if(mounted)setState(()=>loadingMoreEntries=false);}
   }
   Future<void> _loadMoreSettlements() async {
     if(settlementCursor==null||settlementCursor!.isEmpty)return; setState(()=>loadingMoreSettlements=true);
-    try { final r=await ref.read(apiClientProvider).get('/settlements',query:{'limit':'25','cursor':settlementCursor!}); settlements=[...settlements,...((r['items'] as List?)??[])]; settlementCursor=r['next_cursor']?.toString(); }
+    try { final r=await ref.read(apiClientProvider).get('/settlements',query:{'cursor':settlementCursor!}); settlements=[...settlements,...((r['items'] as List?)??[])]; settlementCursor=r['next_cursor']?.toString(); }
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(errorMessage(ref.read(stringsProvider),e))));}
     finally{if(mounted)setState(()=>loadingMoreSettlements=false);}
   }

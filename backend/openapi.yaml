@@ -1034,6 +1034,13 @@ paths:
         '404':
           description: Not found
   /retailer/kyc:
+    get:
+      tags: [Operations]
+      summary: Read the authenticated retailer's KYC submissions and approval status
+      responses:
+        '200': {description: KYC records; sensitive vault tokens are never returned}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
     post:
       tags:
       - Operations
@@ -1069,7 +1076,7 @@ paths:
     get:
       tags:
       - Operations
-      summary: Read retailer capacity by brand
+      summary: Read per-brand capacity plus total configured and used shelf capacity
       responses:
         '200':
           description: Successful response
@@ -1085,7 +1092,7 @@ paths:
     get:
       tags:
       - Operations
-      summary: Read retailer trust score history
+      summary: Read the latest real trust score and its persisted component history
       responses:
         '200':
           description: Successful response
@@ -1576,6 +1583,138 @@ paths:
         '200': {description: Report generated from database-backed agents}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+
+  /health:
+    get:
+      tags: [Operations]
+      summary: Database-backed API health check
+      security: []
+      responses:
+        '200': {description: Healthy}
+  /units/{qr}/history:
+    get:
+      tags: [Stock]
+      summary: Read stock movement history for a unit owned by the authenticated retailer
+      parameters:
+      - name: qr
+        in: path
+        required: true
+        schema: {type: string}
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: cursor
+        in: query
+        schema: {type: string}
+      responses:
+        '200': {description: Tenant-scoped stock movement history}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /orders:
+    get:
+      tags: [Operations]
+      summary: List orders assigned to the authenticated retailer
+      parameters:
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: cursor
+        in: query
+        schema: {type: string}
+      responses:
+        '200': {description: Tenant-scoped orders and line items}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /orders/fulfil:
+    post:
+      tags: [Operations]
+      summary: Complete an order sale after customer OTP verification
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, otp]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                otp: {type: string, minLength: 6, maxLength: 6, pattern: '[0-9]{6}'}
+      responses:
+        '200': {description: Order sale completed}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /support/tickets:
+    get:
+      tags: [Operations]
+      summary: List support tickets for the authenticated retailer
+      parameters:
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: cursor
+        in: query
+        schema: {type: string}
+      responses:
+        '200': {description: Tenant-scoped support tickets}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+    post:
+      tags: [Operations]
+      summary: Create a retailer support ticket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, message]
+              additionalProperties: false
+              properties:
+                subject: {type: string, minLength: 3, maxLength: 160}
+                message: {type: string, minLength: 1, maxLength: 5000}
+      responses:
+        '201': {description: Support ticket created}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /notifications:
+    get:
+      tags: [Operations]
+      summary: Read the retailer's persisted activity notifications
+      parameters:
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: cursor
+        in: query
+        schema: {type: string}
+      responses:
+        '200': {description: Tenant-scoped activity feed}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+  /finance/offers:
+    get:
+      tags: [Operations]
+      summary: List active lender offers available to the authenticated retailer
+      parameters:
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      - name: cursor
+        in: query
+        schema: {type: string}
+      responses:
+        '200': {description: Active retailer finance offers from configured lenders}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+
 components:
   securitySchemes:
     bearer:

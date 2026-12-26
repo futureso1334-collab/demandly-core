@@ -2,8 +2,8 @@
 """Ensure menu entries that can render have matching OpenAPI operations.
 
 Role-specific generic portal entries are deliberately hidden by a default-OFF,
-mock-only feature gate. Brand workspace screens are also behind that gate; every
-screen actually registered in its menu is inspected for literal API targets.
+mock-only feature gate. Brand workspace screens are also behind that gate. The
+retailer menu is checked independently and must not substitute demo data.
 """
 from pathlib import Path
 import re
@@ -59,6 +59,30 @@ for match in re.finditer(r"RoleModule\('([^']+)','([^']+)'(?:,method:'(GET|POST|
     if not exists(method, path):
         errors.append(f'visible common menu {module}: {method} {path} missing from OpenAPI')
 
+# Retailer menu entries must resolve to real OpenAPI operations. Retailer screens
+# deliberately have no local mock fallback when the API fails.
+retailer_file = ROOT / 'frontend/lib/features/retailer/screens/retailer_more_screen.dart'
+retailer_text = retailer_file.read_text()
+if 'AppConfig.useMock' in retailer_text or 'Demo only' in retailer_text:
+    errors.append('retailer screens must not substitute demo/mock data after API failures')
+path_block = retailer_text.split('String get _path => switch (widget.feature)', 1)[-1].split('};', 1)[0]
+retailer_paths = dict(re.findall(r"'([^']+)'\s*=>\s*'([^']+)'", path_block))
+menu_block = retailer_text.split('final entries =', 1)[-1].split('];', 1)[0]
+visible_features = re.findall(r"\('([^']+)'\s*,\s*Icons\.[A-Za-z0-9_]+\s*,\s*'([^']+)'\)", menu_block)
+for label, feature in visible_features:
+    path = retailer_paths.get(feature)
+    if not path:
+        errors.append(f'retailer menu {feature} has no API path mapping')
+        continue
+    if path.startswith('/units/') and path.endswith('/history'):
+        path = '/units/{qr}/history'
+    if not exists('GET', path):
+        errors.append(f'retailer menu {feature}: GET {path} missing from OpenAPI')
+for match in re.finditer(r"api\.post\(\s*'([^']+)'", retailer_text):
+    path = match.group(1)
+    if not exists('POST', path):
+        errors.append(f'retailer action: POST {path} missing from OpenAPI')
+
 # Derive the registered brand screen constructors from the actual navigation list.
 workspace = ROOT / 'frontend/lib/features/brand/screens/brand_workspace_screen.dart'
 workspace_text = workspace.read_text()
@@ -86,4 +110,4 @@ if errors:
     for error in errors:
         print(' -', error)
     sys.exit(1)
-print(f'Frontend route contract: PASS ({len(constructors)} registered brand screens; common menus checked)')
+print(f'Frontend route contract: PASS ({len(constructors)} registered brand screens; common and retailer menus checked)')

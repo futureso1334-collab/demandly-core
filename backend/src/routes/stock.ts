@@ -55,4 +55,23 @@ export async function stockRoutes(app: FastifyInstance, ctx: Ctx) {
       product: { id: x.product_id, sku: x.sku, name: x.name, image_url: x.image_url, mrp_paise: x.mrp_paise },
     };
   });
+
+  app.get('/units/:qr/history', {
+    preHandler: ctx.auth.requireRole('retailer'),
+    schema: { params: { type: 'object', required: ['qr'], properties: { qr: qrItem } }, querystring: listQuery },
+  }, async (req) => {
+    const p=me(req), {qr}=req.params as {qr:string}, q=req.query as {cursor?:string;limit:number};
+    const cur=decodeCursor<{t:string;id:number}>(q.cursor);
+    const owned=await ctx.db.query(`SELECT 1 FROM units u WHERE u.qr_code=$1 AND
+      (u.retailer_id=$2 OR EXISTS(SELECT 1 FROM stock_movements sm WHERE sm.unit_id=u.id AND sm.retailer_id=$2))`,[qr,p.retailerId]);
+    if(!owned.rows[0])throw new AppError('UNKNOWN_QR','This QR code is not recognised.');
+    const rows=await ctx.db.query(`SELECT sm.id,sm.status,sm.retailer_id,sm.created_at
+      FROM stock_movements sm JOIN units u ON u.id=sm.unit_id
+      WHERE u.qr_code=$1 AND sm.retailer_id=$2
+        AND ($3::timestamptz IS NULL OR (sm.created_at,sm.id)<($3,$4::bigint))
+      ORDER BY sm.created_at DESC,sm.id DESC LIMIT $5`,[qr,p.retailerId,cur?.t??null,cur?.id??null,q.limit+1]);
+    const items=rows.rows.slice(0,q.limit),last=items[items.length-1] as any;
+    return {qr_code:qr,items,next_cursor:rows.rows.length>q.limit?encodeCursor({t:last.created_at,id:last.id}):null};
+  });
+
 }
