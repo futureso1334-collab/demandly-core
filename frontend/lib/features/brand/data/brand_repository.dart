@@ -3,8 +3,7 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/providers.dart';
 
-/// Development-only local store for contract modules that have no OpenAPI path.
-/// Real mode never silently substitutes mock records.
+/// In-memory data is available only in explicit mock builds.
 class BrandMockStore {
   BrandMockStore._();
   static final BrandMockStore instance = BrandMockStore._();
@@ -13,6 +12,7 @@ class BrandMockStore {
 
   List<Map<String, dynamic>> list(String key, List<Map<String, dynamic>> seed) =>
       lists.putIfAbsent(key, () => seed.map((e) => Map<String, dynamic>.from(e)).toList());
+
   Map<String, dynamic> add(String key, Map<String, dynamic> item) {
     final value = {'id': 'DEMO-${_sequence++}', ...item};
     (lists[key] ??= []).insert(0, value);
@@ -25,65 +25,73 @@ class BrandRepository {
   final WidgetRef ref;
   final store = BrandMockStore.instance;
 
-  Future<Map<String, dynamic>> get(String path, {Map<String, String>? query, Map<String, dynamic> mock = const {}}) async {
-    if (!AppConfig.useMock && !_documented('GET', path)) throw ApiException('NOT_AVAILABLE', 'GET $path is not defined in backend/openapi.yaml');
-    try { return await ref.read(apiClientProvider).get(path, query: query); }
-    on ApiException catch (e) {
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? query,
+    Map<String, dynamic> mock = const {},
+  }) async {
+    _ensureDocumented('GET', path);
+    try {
+      return await ref.read(apiClientProvider).get(path, query: query);
+    } on ApiException catch (e) {
       if (AppConfig.useMock && _missing(e)) return mock;
       rethrow;
     }
   }
 
-  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body, {Map<String, dynamic> mock = const {}}) async {
-    if (!AppConfig.useMock && !_documented('POST', path)) throw ApiException('NOT_AVAILABLE', 'POST $path is not defined in backend/openapi.yaml');
-    try { return await ref.read(apiClientProvider).post(path, body: body); }
-    on ApiException catch (e) {
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body, {
+    Map<String, dynamic> mock = const {},
+  }) async {
+    _ensureDocumented('POST', path);
+    try {
+      return await ref.read(apiClientProvider).post(path, body: body);
+    } on ApiException catch (e) {
       if (AppConfig.useMock && _missing(e)) return mock;
       rethrow;
     }
   }
 
-  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body, {Map<String, dynamic> mock = const {}}) async {
-    if (!AppConfig.useMock && !_documented('PATCH', path)) throw ApiException('NOT_AVAILABLE', 'PATCH $path is not defined in backend/openapi.yaml');
-    try { return await ref.read(apiClientProvider).patch(path, body: body); }
-    on ApiException catch (e) {
+  Future<Map<String, dynamic>> patch(
+    String path,
+    Map<String, dynamic> body, {
+    Map<String, dynamic> mock = const {},
+  }) async {
+    _ensureDocumented('PATCH', path);
+    try {
+      return await ref.read(apiClientProvider).patch(path, body: body);
+    } on ApiException catch (e) {
       if (AppConfig.useMock && _missing(e)) return mock;
       rethrow;
     }
   }
-
 
   Future<Map<String, dynamic>> delete(String path) async {
-    if (!AppConfig.useMock && !_documented('DELETE', path)) {
-      throw ApiException('NOT_AVAILABLE', 'DELETE $path is not defined in backend/openapi.yaml');
-    }
+    _ensureDocumented('DELETE', path);
     return ref.read(apiClientProvider).delete(path);
   }
 
-  bool _documented(String method, String path) {
-    if (path == '/brand/dashboard' && method == 'GET') return true;
-    if (path == '/products' && (method == 'GET' || method == 'POST')) return true;
-    if (RegExp(r'^/products/[^/]+
-
-  bool _missing(ApiException e) => ['NOT_AVAILABLE', 'NOT_FOUND'].contains(e.code);
-}
-).hasMatch(path) && method == 'PATCH') return true;
-    if (RegExp(r'^/products/[^/]+/batches
-
-  bool _missing(ApiException e) => ['NOT_AVAILABLE', 'NOT_FOUND'].contains(e.code);
-}
-).hasMatch(path) && method == 'POST') return true;
-    if (path == '/wallet' && method == 'GET') return true;
-    if (path == '/settlements' && method == 'GET') return true;
-    if (path == '/api-keys' && (method == 'GET' || method == 'POST')) return true;
-    if (RegExp(r'^/api-keys/[^/]+
-
-  bool _missing(ApiException e) => ['NOT_AVAILABLE', 'NOT_FOUND'].contains(e.code);
-}
-).hasMatch(path) && method == 'DELETE') return true;
-    if (path == '/brand/documents' && (method == 'GET' || method == 'POST')) return true;
-    return false;
+  void _ensureDocumented(String method, String path) {
+    final parts = path.split('/')..removeWhere((part) => part.isEmpty);
+    final productItem = parts.length == 2 && parts.first == 'products';
+    final batchPath = parts.length == 3 && parts[0] == 'products' && parts[2] == 'batches';
+    final keyItem = parts.length == 2 && parts.first == 'api-keys';
+    final supported =
+        (path == '/brand/dashboard' && method == 'GET') ||
+        (path == '/products' && (method == 'GET' || method == 'POST')) ||
+        (productItem && method == 'PATCH') ||
+        (batchPath && method == 'POST') ||
+        (path == '/wallet' && method == 'GET') ||
+        (path == '/settlements' && method == 'GET') ||
+        (path == '/api-keys' && (method == 'GET' || method == 'POST')) ||
+        (keyItem && method == 'DELETE') ||
+        (path == '/brand/documents' && (method == 'GET' || method == 'POST'));
+    if (!AppConfig.useMock && !supported) {
+      throw ApiException('NOT_AVAILABLE', '$method $path is not enabled for the production brand workspace.');
+    }
   }
 
-  bool _missing(ApiException e) => ['NOT_AVAILABLE', 'NOT_FOUND'].contains(e.code);
+  bool _missing(ApiException e) =>
+      e.code == 'NOT_AVAILABLE' || e.code == 'NOT_FOUND';
 }
