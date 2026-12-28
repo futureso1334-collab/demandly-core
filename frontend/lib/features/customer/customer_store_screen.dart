@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../auth/state/auth_controller.dart';
+import '../auth/state/auth_controller.dart';
 
 class CustomerStoreScreen extends ConsumerStatefulWidget {
   const CustomerStoreScreen({super.key});
