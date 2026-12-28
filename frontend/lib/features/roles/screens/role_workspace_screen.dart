@@ -21,6 +21,8 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
   List<Map<String, dynamic>> _brands = [];
   List<Map<String, dynamic>> _retailers = [];
   List<Map<String, dynamic>> _partners = [];
+  List<Map<String, dynamic>> _approvedPartners = [];
+  List<Map<String, dynamic>> _approvedRetailers = [];
   List<Map<String, dynamic>> _riders = [];
   List<Map<String, dynamic>> _dispatches = [];
   List<Map<String, dynamic>> _jobs = [];
@@ -60,6 +62,7 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
       if (widget.role == 'admin') {
         final results = await Future.wait([
           api.get('/admin/approvals', query: {'status': 'pending'}),
+          api.get('/admin/approvals', query: {'status': 'approved'}),
           api.get('/admin/riders'),
           api.get('/admin/order-dispatches'),
         ]);
@@ -68,10 +71,12 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
           _brands = _rows(results[0]['brands']);
           _retailers = _rows(results[0]['retailers']);
           _partners = _rows(results[0]['partners']);
-          _riders = _rows(results[1]['items']);
-          _dispatches = _rows(results[2]['items']);
+          _approvedRetailers = _rows(results[1]['retailers']);
+          _approvedPartners = _rows(results[1]['partners']);
+          _riders = _rows(results[2]['items']);
+          _dispatches = _rows(results[3]['items']);
           _selectedRider ??= _riders.isNotEmpty ? _riders.first['user_id']?.toString() : null;
-          _selectedPartner ??= _partners.isNotEmpty ? _partners.first['id']?.toString() : null;
+          _selectedPartner ??= _approvedPartners.isNotEmpty ? _approvedPartners.first['id']?.toString() : null;
         });
       } else if (widget.role == 'partner') {
         final results = await Future.wait([
@@ -342,17 +347,17 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
       ),
     const SizedBox(height: 16),
     Text('Assign partners to approved retailers', style: Theme.of(context).textTheme.titleMedium),
-    if (_partners.where((p) => p['status'] == 'approved').isEmpty)
+    if (_approvedPartners.isEmpty)
       const _EmptyLine('Approve a partner before assigning retailers'),
-    if (_partners.where((p) => p['status'] == 'approved').isNotEmpty)
+    if (_approvedPartners.isNotEmpty)
       DropdownButtonFormField<String>(
         value: _selectedPartner,
         decoration: const InputDecoration(labelText: 'Approved partner'),
-        items: _partners.where((p) => p['status'] == 'approved').map((p) =>
+        items: _approvedPartners.map((p) =>
           DropdownMenuItem(value: p['id'].toString(), child: Text(p['name'].toString()))).toList(),
         onChanged: _busy ? null : (v) => setState(() => _selectedPartner = v),
       ),
-    for (final item in _retailers.where((r) => r['status'] == 'approved'))
+    for (final item in _approvedRetailers)
       Card(child: ListTile(
         title: Text(item['shop_name']?.toString() ?? ''),
         trailing: TextButton(
