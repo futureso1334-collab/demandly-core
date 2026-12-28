@@ -3,10 +3,7 @@ title = "Demandly secret scanning configuration"
 [extend]
 useDefault = true
 
-[[rules]]
-id = "generic-api-key"
-
-[[rules.allowlists]]
+[[allowlists]]
 description = "False positive: this line instantiates a UUID generator; it is not a credential."
 condition = "AND"
 regexTarget = "line"
