@@ -76,7 +76,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     });
   });
 
-  app.put('/admin/retailers/:id/partner', {
+  app.post('/admin/retailers/:id/partner', {
     preHandler: admin,
     schema: { params: idParams, body: { type: 'object', required: ['partner_user_id'], additionalProperties: false,
       properties: { partner_user_id: { type: 'string', format: 'uuid' } } } },
