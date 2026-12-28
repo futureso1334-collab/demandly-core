@@ -32,6 +32,8 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
   String? _selectedPartner;
   String? _selectedRider;
   final _payoutAmount = TextEditingController();
+  final _reportEmail = TextEditingController();
+  String? _reportDeliveryId;
   final Map<String, TextEditingController> _commissionInputs = {};
 
   List<Map<String, dynamic>> _rows(dynamic value) => value is List
@@ -47,6 +49,7 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
   @override
   void dispose() {
     _payoutAmount.dispose();
+    _reportEmail.dispose();
     for (final c in _commissionInputs.values) {
       c.dispose();
     }
@@ -177,6 +180,30 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
       await _load();
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.code : 'Rider assignment failed.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendTestReport() async {
+    final email = _reportEmail.text.trim();
+    if (!email.contains('@') || !email.contains('.')) {
+      setState(() => _error = 'Enter a valid recipient email address.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      const action = 'admin-report-email-test';
+      final key = await ref.read(idempotencyKeysProvider).keyFor(action);
+      final result = await ref.read(apiClientProvider).post(
+        '/admin/reports/test-email',
+        idempotencyKey: key,
+        body: {'to': email, 'period': 'daily'},
+      );
+      await ref.read(idempotencyKeysProvider).complete(action);
+      if (mounted) setState(() => _reportDeliveryId = result['provider_id']?.toString());
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.code : 'Report email test failed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -394,6 +421,23 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
           child: const Text('Activate rider'),
         ),
       )),
+    const SizedBox(height: 16),
+    Text('Resend report delivery test', style: Theme.of(context).textTheme.titleMedium),
+    TextField(
+      controller: _reportEmail,
+      keyboardType: TextInputType.emailAddress,
+      decoration: const InputDecoration(
+        labelText: 'Test recipient email',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    const SizedBox(height: 8),
+    FilledButton(
+      onPressed: _busy ? null : _sendTestReport,
+      child: const Text('Send real report email'),
+    ),
+    if (_reportDeliveryId != null)
+      SelectableText('Resend provider ID: $_reportDeliveryId'),
     Text('Order dispatches', style: Theme.of(context).textTheme.titleMedium),
     if (_dispatches.isEmpty) const _EmptyLine('No dispatches waiting for rider assignment'),
     if (_riders.isNotEmpty)
