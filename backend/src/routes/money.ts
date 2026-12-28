@@ -115,18 +115,49 @@ export async function moneyRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 }
 
-/** Hosted page that opens Razorpay checkout for a pending settlement. The id is an unguessable UUID; it shows only the amount. */
+/** Hosted checkout page for a pending settlement or customer order payment. */
 export async function payPageRoute(app: FastifyInstance, ctx: Ctx) {
   app.get('/pay/:id', { schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req, reply) => {
-    const r = await ctx.db.query<{ amount_paise: number; gateway_ref: string | null; status: string; currency_code: string }>(
-      `SELECT amount_paise, gateway_ref, status, currency_code FROM settlements WHERE id = $1`, [(req.params as { id: string }).id]);
-    const s = r.rows[0];
-    if (!s || !s.gateway_ref || s.status !== 'pending') throw new AppError('NOT_FOUND', 'No payment is waiting here.');
+    const id = (req.params as { id: string }).id;
+    const settlement = await ctx.db.query<{ amount_paise: number; gateway_ref: string | null; status: string; currency_code: string }>(
+      `SELECT amount_paise,gateway_ref,status,currency_code FROM settlements WHERE id=$1`, [id],
+    );
+    let payment = settlement.rows[0] ?? null;
+    if (!payment) {
+      const order = await ctx.db.query<{ amount_paise: number; provider_order_id: string | null; status: string; currency_code: string }>(
+        `SELECT p.amount_paise,p.provider_order_id,p.status,p.currency_code
+           FROM order_payments p JOIN orders o ON o.id=p.order_id
+          WHERE p.id=$1 AND p.provider='razorpay'`, [id],
+      );
+      const row = order.rows[0];
+      if (row) payment = {
+        amount_paise: row.amount_paise,
+        gateway_ref: row.provider_order_id,
+        status: row.status,
+        currency_code: row.currency_code,
+      };
+    }
+    if (!payment || !payment.gateway_ref || payment.status !== 'pending') {
+      throw new AppError('NOT_FOUND', 'No payment is waiting here.');
+    }
     const mock = ctx.cfg.razorpayMode === 'mock';
     const body = mock
-      ? `<p>Mock payment mode. Order <code>${esc(s.gateway_ref)}</code> for ${(s.amount_paise / 100).toFixed(2)} ${esc(s.currency_code)}.</p><p>Complete it with <code>npm run mock-pay -- ${esc(s.gateway_ref)} ${s.amount_paise}</code>.</p>`
+      ? `<p>Mock payment mode. Order <code>${esc(payment.gateway_ref)}</code> for ${(payment.amount_paise / 100).toFixed(2)} ${esc(payment.currency_code)}.</p><p>Return to the Demandly app to simulate a successful or failed mock payment.</p>`
       : `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-         <script>new Razorpay({key:${JSON.stringify(ctx.gateway.checkoutKeyId())},order_id:${JSON.stringify(s.gateway_ref)},amount:${s.amount_paise},currency:${JSON.stringify(s.currency_code)},name:"Demandly"}).open();</script>`;
+         <script>
+           const options = {
+             key: ${JSON.stringify(ctx.gateway.checkoutKeyId())},
+             order_id: ${JSON.stringify(payment.gateway_ref)},
+             amount: ${payment.amount_paise},
+             currency: ${JSON.stringify(payment.currency_code)},
+             name: "Demandly",
+             description: "Secure marketplace payment",
+             handler: function () {
+               document.body.innerHTML = '<main><h2>Payment submitted</h2><p>Return to Demandly to refresh your order status.</p></main>';
+             }
+           };
+           new Razorpay(options).open();
+         </script>`;
     return reply.header('content-type', 'text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; script-src 'unsafe-inline' https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; connect-src https://api.razorpay.com https://lumberjack.razorpay.com; style-src 'unsafe-inline'")
       .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pay Demandly</title>${body}`);
