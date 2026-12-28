@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.js';
 import { AppError, mapDbError } from '../errors.js';
@@ -6,7 +6,7 @@ import { verifyRazorpayWebhook } from '../crypto.js';
 import { audit } from '../audit.js';
 import { drainOutbox, enqueue } from '../outbox.js';
 
-const EXPECTED_FAILURES = new Set(['DUPLICATE_PAYMENT', 'AMOUNT_MISMATCH', 'UNKNOWN_SETTLEMENT']);
+const EXPECTED_FAILURES = new Set(['DUPLICATE_PAYMENT', 'AMOUNT_MISMATCH', 'UNKNOWN_SETTLEMENT', 'UNKNOWN_ORDER_PAYMENT']);
 
 export async function webhookRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/webhooks/razorpay', async (req, reply) => {
@@ -26,11 +26,47 @@ export async function webhookRoutes(app: FastifyInstance, ctx: Ctx) {
 
     const apply = async (c: import('../db.js').Queryable) => {
       if (!['payment.captured', 'order.paid', 'payment.failed'].includes(type) || !pay?.order_id || !pay?.id) return 'ignored';
-      const s = await c.query<{ id: string; currency_code: string }>('SELECT id, currency_code FROM settlements WHERE gateway_ref = $1', [pay.order_id]);
-      if (!s.rows[0]) throw new AppError('UNKNOWN_SETTLEMENT', 'No settlement for this order.');
       const success = type !== 'payment.failed';
+      const orderPayment = await c.query<{
+        id: string; order_id: string; currency_code: string; amount_paise: number;
+        status: string; provider_payment_id: string | null;
+      }>(
+        `SELECT id,order_id,currency_code,amount_paise,status,provider_payment_id
+           FROM order_payments WHERE provider_order_id=$1 FOR UPDATE`, [pay.order_id],
+      );
+      if (orderPayment.rows[0]) {
+        const p = orderPayment.rows[0];
+        if (String(pay.currency ?? '').toUpperCase() !== p.currency_code || Number(pay.amount) !== Number(p.amount_paise)) {
+          throw new AppError('AMOUNT_MISMATCH', 'Order payment amount or currency differs.');
+        }
+        if (success) {
+          if (p.status === 'captured') {
+            if (p.provider_payment_id === String(pay.id)) return 'confirmed';
+            throw new AppError('DUPLICATE_PAYMENT', 'A second payment was captured for this order.');
+          }
+          if (p.status !== 'pending') throw new AppError('DUPLICATE_PAYMENT', 'Payment arrived after the order was cancelled.');
+          await c.query(
+            `UPDATE order_payments SET status='captured',provider_payment_id=$2,captured_at=now(),updated_at=now() WHERE id=$1`,
+            [p.id,String(pay.id)],
+          );
+          return 'confirmed';
+        }
+        if (p.status === 'pending') {
+          await c.query(`UPDATE order_payments SET status='failed',failure_code='RAZORPAY_PAYMENT_FAILED',updated_at=now() WHERE id=$1`, [p.id]);
+          await c.query('SELECT cancel_order($1,$2)', [randomUUID(),p.order_id]);
+          await c.query(`UPDATE order_fulfillment SET status='cancelled',updated_at=now() WHERE order_id=$1`, [p.order_id]);
+          await c.query(
+            `INSERT INTO order_fulfillment_events(order_id,actor_user_id,from_status,to_status,note)
+             SELECT $1,customer_user_id,'awaiting_payment','cancelled','Payment failed' FROM orders WHERE id=$1`,
+            [p.order_id],
+          );
+        }
+        return 'failed';
+      }
+      const s = await c.query<{ id: string; currency_code: string }>('SELECT id, currency_code FROM settlements WHERE gateway_ref = $1', [pay.order_id]);
+      if (!s.rows[0]) throw new AppError('UNKNOWN_SETTLEMENT', 'No settlement or customer order matches this Razorpay order.');
       if (success && String(pay.currency ?? '').toUpperCase() !== s.rows[0].currency_code) throw new AppError('AMOUNT_MISMATCH', 'Currency differs.');
-      // Signature already verified above: only now do we touch money.
+      // Signature already verified above: only now do we touch settlement money.
       await c.query('SELECT confirm_settlement($1,$2,$3,$4)', [s.rows[0].id, String(pay.id), Number(pay.amount), success]);
       return success ? 'confirmed' : 'failed';
     };

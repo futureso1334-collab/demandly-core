@@ -10,19 +10,49 @@ const idParams = { type: 'object', required: ['id'], properties: { id: { type: '
 export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   const admin = ctx.auth.requireRole('admin');
 
+  app.get('/admin/riders', { preHandler: admin }, async () => {
+    const r = await ctx.db.query(
+      `SELECT rd.user_id,u.name,rd.hub_id,rd.active
+         FROM riders rd JOIN users u ON u.id=rd.user_id
+        WHERE u.status='active' ORDER BY rd.active DESC,u.name LIMIT 200`,
+    );
+    return { items:r.rows };
+  });
+
+  app.patch('/admin/riders/:id', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['active'], additionalProperties: false,
+      properties: { active: { type: 'boolean' } } } },
+  }, async (req) => {
+    const riderId = (req.params as { id: string }).id;
+    const active = (req.body as { active: boolean }).active;
+    return ctx.db.tx(async (c) => {
+      const old = await c.query<{ active: boolean }>('SELECT active FROM riders WHERE user_id=$1 FOR UPDATE',[riderId]);
+      if (!old.rows[0]) throw new AppError('NOT_FOUND','Rider not found.');
+      const updated = await c.query(
+        'UPDATE riders SET active=$2 WHERE user_id=$1 RETURNING user_id,hub_id,active',
+        [riderId,active],
+      );
+      await audit(c,me(req).userId,'rider.active','riders',riderId,{from:old.rows[0].active,to:active});
+      return updated.rows[0];
+    });
+  });
+
   app.get('/admin/approvals', {
     preHandler: admin,
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { status: { enum: ['pending', 'approved', 'suspended'], default: 'pending' } } } },
   }, async (req) => {
     const { status } = req.query as { status: string };
-    const [brands, retailers] = await Promise.all([
+    const [brands, retailers, partners] = await Promise.all([
       ctx.db.query(`SELECT b.id, b.name, b.gstin, b.fssai_no, b.status, b.created_at, u.id AS user_id, u.name AS owner_name, u.phone
                       FROM brands b JOIN users u ON u.id = b.user_id WHERE b.status = $1 ORDER BY b.created_at, b.id LIMIT 200`, [status]),
       ctx.db.query(`SELECT r.id, r.shop_name, r.category, r.address, r.pincode, r.city, r.lat, r.lng, r.shop_photo_url, r.status, r.created_at,
                            u.id AS user_id, u.name AS owner_name, u.phone
                       FROM retailers r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at, r.id LIMIT 200`, [status]),
+      ctx.db.query(`SELECT p.user_id AS id,p.name,p.commission_bps,p.status,p.created_at,u.name AS owner_name,u.phone
+                      FROM partners p JOIN users u ON u.id=p.user_id WHERE p.status=$1 ORDER BY p.user_id LIMIT 200`, [status]),
     ]);
-    return { brands: brands.rows, retailers: retailers.rows };
+    return { brands: brands.rows, retailers: retailers.rows, partners: partners.rows };
   });
 
   for (const [path, table, cols] of [
@@ -44,6 +74,63 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
       });
     });
   }
+
+
+  app.patch('/admin/partners/:id', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['status'], additionalProperties: false,
+      properties: { status: { enum: ['pending','approved','suspended'] } } } },
+  }, async (req) => {
+    const partnerId = (req.params as { id: string }).id;
+    const status = (req.body as { status: string }).status;
+    return ctx.db.tx(async (c) => {
+      const old = await c.query<{ status: string }>('SELECT status FROM partners WHERE user_id=$1 FOR UPDATE',[partnerId]);
+      if (!old.rows[0]) throw new AppError('NOT_FOUND','Partner not found.');
+      const updated = await c.query(
+        'UPDATE partners SET status=$2 WHERE user_id=$1 RETURNING user_id,name,commission_bps,status',
+        [partnerId,status],
+      );
+      await audit(c,me(req).userId,'partner.status','partners',partnerId,{from:old.rows[0].status,to:status});
+      return updated.rows[0];
+    });
+  });
+
+  app.post('/admin/retailers/:id/partner', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['partner_user_id'], additionalProperties: false,
+      properties: { partner_user_id: { type: 'string', format: 'uuid' } } } },
+  }, async (req) => {
+    const retailerId = (req.params as { id: string }).id;
+    const partnerId = (req.body as { partner_user_id: string }).partner_user_id;
+    return ctx.db.tx(async (c) => {
+      const retailer = await c.query<{ id: string }>(`SELECT id FROM retailers WHERE id=$1 AND status='approved' FOR UPDATE`, [retailerId]);
+      const partner = await c.query<{ user_id: string }>(`SELECT user_id FROM partners WHERE user_id=$1 AND status='approved' FOR UPDATE`, [partnerId]);
+      if (!retailer.rows[0] || !partner.rows[0]) throw new AppError('NOT_FOUND', 'Approved retailer or partner not found.');
+      await c.query(
+        `INSERT INTO partner_retailers(retailer_id,partner_user_id,onboarded) VALUES($1,$2,true)
+         ON CONFLICT(retailer_id) DO UPDATE SET partner_user_id=excluded.partner_user_id,onboarded=true`,
+        [retailerId,partnerId],
+      );
+      await audit(c,me(req).userId,'partner.retailer.assigned','retailers',retailerId,{partner_user_id:partnerId});
+      return { retailer_id:retailerId,partner_user_id:partnerId,onboarded:true };
+    });
+  });
+
+  app.patch('/admin/partners/:id/commission', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['commission_bps'], additionalProperties: false,
+      properties: { commission_bps: { type: 'integer', minimum: 0, maximum: 10000 } } } },
+  }, async (req) => {
+    const partnerId = (req.params as { id: string }).id;
+    const commission = (req.body as { commission_bps: number }).commission_bps;
+    const r = await ctx.db.query(
+      `UPDATE partners SET commission_bps=$2 WHERE user_id=$1 RETURNING user_id,name,commission_bps,status`,
+      [partnerId,commission],
+    );
+    if (!r.rows[0]) throw new AppError('NOT_FOUND','Partner not found.');
+    await audit(ctx.db,me(req).userId,'partner.commission.updated','partners',partnerId,{commission_bps:commission});
+    return r.rows[0];
+  });
 
   app.post('/admin/dispatch', {
     preHandler: admin,

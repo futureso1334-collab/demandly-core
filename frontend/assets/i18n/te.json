@@ -68,6 +68,7 @@
   "register.gstin_optional": "GSTIN (ఐచ్ఛికం)",
   "register.fssai_optional": "FSSAI నంబర్ (ఐచ్ఛికం)",
   "retailer.home": "హోమ్",
+  "retailer.orders": "ఆర్డర్లు",
   "retailer.stock": "స్టాక్",
   "retailer.scan": "స్కాన్",
   "retailer.wallet": "వాలెట్",

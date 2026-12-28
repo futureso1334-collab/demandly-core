@@ -80,6 +80,14 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
  app.post('/lenders/:lender/callback',{schema:{params:{type:'object',required:['lender'],properties:{lender:{type:'string',pattern:'^[a-z0-9_-]{2,40}$'}}},body:{type:'object'}}},async(req,rep)=>{const lender=(req.params as any).lender,body=req.body as any,event=String(body?.event_id??''),secret=process.env[`LENDER_${lender.toUpperCase()}_WEBHOOK_SECRET`],raw=req.rawBody??Buffer.from(JSON.stringify(body??{})),sig=req.headers['x-lender-signature'];if(!secret||!event||typeof sig!=='string')throw new AppError('UNAUTHORIZED','Lender callback not configured.');const expected=createHmac('sha256',secret).update(raw).digest('hex');if(sig.length!==expected.length||!timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))throw new AppError('INVALID_SIGNATURE','Invalid lender signature.');const r=await ctx.db.query(`INSERT INTO lender_callback_inbox(lender_code,event_id,payload) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING event_id`,[lender,event,JSON.stringify(body)]);return rep.code(r.rows.length?202:200).send({accepted:true,duplicate:!r.rows.length});});
  app.get('/finance/applications',{preHandler:ctx.auth.requireRole('admin','retailer')},async req=>{const p=me(req),q=p.role==='admin'?await ctx.db.query(`SELECT fa.id,fa.status,fa.lender_ref,fa.created_at,fo.retailer_id,fo.amount_paise FROM finance_applications fa JOIN finance_offers fo ON fo.id=fa.offer_id ORDER BY fa.created_at DESC LIMIT 200`):await ctx.db.query(`SELECT fa.id,fa.status,fa.lender_ref,fa.created_at,fo.retailer_id,fo.amount_paise FROM finance_applications fa JOIN finance_offers fo ON fo.id=fa.offer_id WHERE fo.retailer_id=$1 ORDER BY fa.created_at DESC LIMIT 100`,[p.retailerId]);return{items:q.rows};});
  app.get('/finance/applications/:id/repayments',{preHandler:ctx.auth.requireRole('admin','retailer'),schema:{params:{type:'object',required:['id'],properties:{id:uuid}}}},async req=>{const p=me(req),q=await ctx.db.query(`SELECT fr.id,fr.application_id,fr.amount_paise,fr.lender_ref,fr.created_at FROM finance_repayments fr JOIN finance_applications fa ON fa.id=fr.application_id JOIN finance_offers fo ON fo.id=fa.offer_id WHERE fr.application_id=$1 AND ($2::boolean OR fo.retailer_id=$3) ORDER BY fr.created_at DESC`,[(req.params as any).id,p.role==='admin',p.retailerId??null]);return{items:q.rows};});
+ app.get('/partner/retailers',{preHandler:ctx.auth.requireRole('partner')},async req=>({
+   items:(await ctx.db.query(
+     `SELECT r.id,r.shop_name,r.category,r.city,r.pincode,pr.onboarded,r.status
+        FROM partner_retailers pr JOIN retailers r ON r.id=pr.retailer_id
+       WHERE pr.partner_user_id=$1 ORDER BY r.shop_name LIMIT 200`,
+     [me(req).userId],
+   )).rows
+ }));
  app.get('/partner/commissions',{preHandler:ctx.auth.requireRole('partner')},async req=>({items:(await ctx.db.query(`SELECT id,source_type,source_id,amount_paise,currency_code,created_at FROM partner_commissions WHERE partner_user_id=$1 ORDER BY created_at DESC LIMIT 200`,[me(req).userId])).rows}));
  app.post('/partner/payouts',{preHandler:ctx.auth.requireRole('partner'),schema:{body:{type:'object',required:['amount_paise'],additionalProperties:false,properties:{amount_paise:{type:'integer',minimum:100}}}}},async(req,rep)=>{const p=me(req),amount=(req.body as any).amount_paise,r=await ctx.db.tx(async c=>{await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1,0))`,[p.userId]);const a=await c.query<any>(`SELECT coalesce(sum(amount_paise),0)::bigint n FROM partner_commissions WHERE partner_user_id=$1`,[p.userId]);const b=await c.query<any>(`SELECT coalesce(sum(amount_paise),0)::bigint n FROM partner_payouts WHERE partner_user_id=$1 AND status IN ('requested','processing','paid')`,[p.userId]);if(amount>Number(a.rows[0].n)-Number(b.rows[0].n))throw new AppError('BAD_AMOUNT','Payout exceeds available balance.');return c.query(`INSERT INTO partner_payouts(partner_user_id,amount_paise) VALUES($1,$2) RETURNING id,amount_paise,status,requested_at`,[p.userId,amount]);});return rep.code(202).send(r.rows[0]);});
  app.get('/partner/payouts',{preHandler:ctx.auth.requireRole('partner')},async req=>({items:(await ctx.db.query(`SELECT id,amount_paise,status,provider_ref,requested_at,completed_at,failure_reason FROM partner_payouts WHERE partner_user_id=$1 ORDER BY requested_at DESC LIMIT 100`,[me(req).userId])).rows}));
@@ -99,7 +107,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id
     LEFT JOIN units u ON u.id=i.unit_id LEFT JOIN batches b ON b.id=u.batch_id
     LEFT JOIN products pr ON pr.id=b.product_id
-    WHERE o.retailer_id=$1 AND ($2::timestamptz IS NULL OR (o.created_at,o.id)<($2,$3::uuid))
+    WHERE o.retailer_id=$1 AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')
+       AND ($2::timestamptz IS NULL OR (o.created_at,o.id)<($2,$3::uuid))
     GROUP BY o.id ORDER BY o.created_at DESC,o.id DESC LIMIT $4`,
     [p.retailerId,cur?.t??null,cur?.id??null,q.limit+1]);
   const items=rows.rows.slice(0,q.limit),last=items[items.length-1] as any;
@@ -109,7 +118,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
   const p=me(req),b=req.body as {order_id:string;otp:string},rid=requestId(req.headers);
   return ctx.db.tx(async c=>{
     const own=await c.query<{phone:string}>(`SELECT u.phone FROM orders o JOIN users u ON u.id=o.customer_user_id
-      WHERE o.id=$1 AND o.retailer_id=$2 AND o.status NOT IN ('completed','cancelled')`,[b.order_id,p.retailerId]);
+      WHERE o.id=$1 AND o.retailer_id=$2 AND o.status NOT IN ('completed','cancelled')
+         AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')`,[b.order_id,p.retailerId]);
     if(!own.rows[0])throw new AppError('NOT_FOUND','Order not found or no longer available.');
     const hash=otpHash(ctx.cfg.otpSecret,own.rows[0].phone,b.otp);
     const result=await c.query(`SELECT complete_order_sale($1,$2,$3,$4,$5) AS result`,[rid,b.order_id,hash,null,new Date().toISOString()]);

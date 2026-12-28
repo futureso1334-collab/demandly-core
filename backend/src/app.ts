@@ -19,6 +19,7 @@ import { disputeRoutes } from './routes/disputes.js';
 import { brandRoutes } from './routes/brand.js';
 import { moduleRoutes } from './routes/modules.js';
 import { agentRoutes } from './routes/agents.js';
+import { orderRoutes } from './routes/orders.js';
 
 declare module 'fastify' { interface FastifyRequest { rawBody?: Buffer } }
 
@@ -41,7 +42,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     sms: deps.sms ?? createSms(cfg, (m) => app.log.info(m)),
     gateway: deps.gateway ?? createGateway(cfg),
     fraud: new FraudMonitor(db),
-    auth: makeAuth(cfg),
+    auth: makeAuth(cfg, db),
   };
   app.decorateRequest('principal', null);
   app.addHook('onClose', async () => { if (!deps.db) await db.close(); });
@@ -95,7 +96,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }));
 
   // Backwards-compatible root health check.
-  app.get('/health', async () => { await db.query('SELECT 1'); return { ok: true }; });
+  app.get('/health', async (_req, reply) => { await db.query('SELECT 1'); return reply.type('text/plain; charset=utf-8').send('Okay true'); });
   await app.register(async (api) => {
     // Versioned health check for clients and deployment probes.
     api.get('/health', async () => { await db.query('SELECT 1'); return { ok: true }; });
@@ -110,6 +111,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     await disputeRoutes(api, ctx);
     await brandRoutes(api, ctx);
     await moduleRoutes(api, ctx);
+    await orderRoutes(api, ctx);
     await agentRoutes(api, ctx);
   }, { prefix: '/api/v1' });
   await payPageRoute(app, ctx);

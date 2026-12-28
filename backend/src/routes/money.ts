@@ -70,54 +70,94 @@ export async function moneyRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post('/settlements', {
-    preHandler: ctx.auth.requireRole('retailer'),
+    preHandler: ctx.auth.requireRole('retailer','brand'),
     schema: { body: { type: 'object', required: ['amount_paise'], additionalProperties: false, properties: { amount_paise: { type: 'integer', minimum: 1, maximum: 100_000_000_00 } } } },
   }, async (req, reply) => {
     const reqId = requestId(req.headers);
-    const rid = me(req).retailerId!;
+    const principal = me(req);
+    const party = principal.role;
+    const partyId = party === 'brand' ? principal.brandId! : principal.retailerId!;
     const { amount_paise } = req.body as { amount_paise: number };
 
-    // Step 1: create the settlement in the database (idempotent per request id).
+    // create_settlement serializes the tenant wallet, checks the available balance,
+    // and persists the request idempotently for both brands and retailers.
     const sid = await ctx.db.tx(async (c) => {
-      await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`settle:${rid}`]);
-      const seen = await c.query('SELECT 1 FROM operations WHERE request_id = $1', [reqId]);
-      if (!seen.rows[0]) {
-        // Pending settlements do not reduce what is owed (the database does not guard this: see DB_CHANGES.md).
-        // Do not let a shop open payments that together exceed the debt. Payments abandoned for over an hour stop counting.
-        const pend = await c.query<{ v: number }>(`SELECT coalesce(sum(amount_paise),0)::bigint AS v FROM settlements WHERE party='retailer' AND party_id=$1 AND status='pending' AND currency_code=$2 AND created_at > now() - interval '1 hour'`, [rid, cur]);
-        const owed = await c.query<{ v: number }>(`SELECT greatest(-coalesce(sum(amount_paise),0),0)::bigint AS v FROM wallet_entries WHERE party='retailer' AND party_id=$1 AND currency_code=$2`, [rid, cur]);
-        if (amount_paise + pend.rows[0].v > owed.rows[0].v) throw new AppError('BAD_AMOUNT', 'This amount, with your open payments, is more than you owe.');
-      }
-      const r = await c.query<{ r: { settlement_id: string } }>('SELECT create_settlement($1,$2,$3,$4,$5) AS r', [reqId, 'retailer', rid, amount_paise, cur]);
+      const r = await c.query<{ r: { settlement_id: string } }>(
+        'SELECT create_settlement($1,$2::party_type,$3,$4,$5) AS r',
+        [reqId, party, partyId, amount_paise, cur],
+      );
       return r.rows[0].r.settlement_id;
     });
 
-    // Step 2: create the gateway order once and store its id in gateway_ref (a retry reuses it).
-    const row = await ctx.db.query<{ status: string; gateway_ref: string | null; amount_paise: number }>('SELECT status, gateway_ref, amount_paise FROM settlements WHERE id = $1', [sid]);
+    const row = await ctx.db.query<{ status: string; gateway_ref: string | null; amount_paise: number }>(
+      'SELECT status,gateway_ref,amount_paise FROM settlements WHERE id=$1', [sid],
+    );
     let ref = row.rows[0].gateway_ref;
     if (!ref && row.rows[0].status === 'pending') {
-      const order = await ctx.gateway.createOrder({ amount_paise: row.rows[0].amount_paise, currency: cur, receipt: sid });
+      const order = await ctx.gateway.createOrder({
+        amount_paise: row.rows[0].amount_paise, currency: cur, receipt: sid,
+      });
       const upd = await ctx.db.query<{ gateway_ref: string }>(
-        `UPDATE settlements SET gateway_ref = $2 WHERE id = $1 AND gateway_ref IS NULL RETURNING gateway_ref`, [sid, order.order_id]);
-      ref = upd.rows[0]?.gateway_ref ?? (await ctx.db.query<{ gateway_ref: string }>('SELECT gateway_ref FROM settlements WHERE id = $1', [sid])).rows[0].gateway_ref;
+        'UPDATE settlements SET gateway_ref=$2 WHERE id=$1 AND gateway_ref IS NULL RETURNING gateway_ref',
+        [sid, order.order_id],
+      );
+      ref = upd.rows[0]?.gateway_ref ??
+        (await ctx.db.query<{ gateway_ref: string }>('SELECT gateway_ref FROM settlements WHERE id=$1', [sid])).rows[0].gateway_ref;
     }
-    const settlement = (await ctx.db.query(`SELECT ${SETTLEMENT_COLS} FROM settlements WHERE id = $1`, [sid])).rows[0];
-    return reply.code(201).send({ settlement, payment_url: settlement.status === 'pending' ? ctx.gateway.paymentUrl(sid) : null });
+    const settlement = (await ctx.db.query(
+      `SELECT ${SETTLEMENT_COLS} FROM settlements WHERE id=$1`, [sid],
+    )).rows[0];
+    return reply.code(201).send({
+      settlement,
+      payment_url: settlement.status === 'pending' ? ctx.gateway.paymentUrl(sid) : null,
+      mode: ctx.cfg.razorpayMode,
+    });
   });
 }
 
-/** Hosted page that opens Razorpay checkout for a pending settlement. The id is an unguessable UUID; it shows only the amount. */
+/** Hosted checkout page for a pending settlement or customer order payment. */
 export async function payPageRoute(app: FastifyInstance, ctx: Ctx) {
   app.get('/pay/:id', { schema: { params: { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req, reply) => {
-    const r = await ctx.db.query<{ amount_paise: number; gateway_ref: string | null; status: string; currency_code: string }>(
-      `SELECT amount_paise, gateway_ref, status, currency_code FROM settlements WHERE id = $1`, [(req.params as { id: string }).id]);
-    const s = r.rows[0];
-    if (!s || !s.gateway_ref || s.status !== 'pending') throw new AppError('NOT_FOUND', 'No payment is waiting here.');
+    const id = (req.params as { id: string }).id;
+    const settlement = await ctx.db.query<{ amount_paise: number; gateway_ref: string | null; status: string; currency_code: string }>(
+      `SELECT amount_paise,gateway_ref,status,currency_code FROM settlements WHERE id=$1`, [id],
+    );
+    let payment = settlement.rows[0] ?? null;
+    if (!payment) {
+      const order = await ctx.db.query<{ amount_paise: number; provider_order_id: string | null; status: string; currency_code: string }>(
+        `SELECT p.amount_paise,p.provider_order_id,p.status,p.currency_code
+           FROM order_payments p JOIN orders o ON o.id=p.order_id
+          WHERE p.id=$1 AND p.provider='razorpay'`, [id],
+      );
+      const row = order.rows[0];
+      if (row) payment = {
+        amount_paise: row.amount_paise,
+        gateway_ref: row.provider_order_id,
+        status: row.status,
+        currency_code: row.currency_code,
+      };
+    }
+    if (!payment || !payment.gateway_ref || payment.status !== 'pending') {
+      throw new AppError('NOT_FOUND', 'No payment is waiting here.');
+    }
     const mock = ctx.cfg.razorpayMode === 'mock';
     const body = mock
-      ? `<p>Mock payment mode. Order <code>${esc(s.gateway_ref)}</code> for ${(s.amount_paise / 100).toFixed(2)} ${esc(s.currency_code)}.</p><p>Complete it with <code>npm run mock-pay -- ${esc(s.gateway_ref)} ${s.amount_paise}</code>.</p>`
+      ? `<p>Mock payment mode. Order <code>${esc(payment.gateway_ref)}</code> for ${(payment.amount_paise / 100).toFixed(2)} ${esc(payment.currency_code)}.</p><p>Return to the Demandly app to simulate a successful or failed mock payment.</p>`
       : `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-         <script>new Razorpay({key:${JSON.stringify(ctx.gateway.checkoutKeyId())},order_id:${JSON.stringify(s.gateway_ref)},amount:${s.amount_paise},currency:${JSON.stringify(s.currency_code)},name:"Demandly"}).open();</script>`;
+         <script>
+           const options = {
+             key: ${JSON.stringify(ctx.gateway.checkoutKeyId())},
+             order_id: ${JSON.stringify(payment.gateway_ref)},
+             amount: ${payment.amount_paise},
+             currency: ${JSON.stringify(payment.currency_code)},
+             name: "Demandly",
+             description: "Secure marketplace payment",
+             handler: function () {
+               document.body.innerHTML = '<main><h2>Payment submitted</h2><p>Return to Demandly to refresh your order status.</p></main>';
+             }
+           };
+           new Razorpay(options).open();
+         </script>`;
     return reply.header('content-type', 'text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; script-src 'unsafe-inline' https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; connect-src https://api.razorpay.com https://lumberjack.razorpay.com; style-src 'unsafe-inline'")
       .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pay Demandly</title>${body}`);
