@@ -25,7 +25,7 @@ CREATE TABLE order_payments (
   amount_paise bigint NOT NULL CHECK (amount_paise > 0),
   currency_code text NOT NULL REFERENCES currencies(code),
   status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('initializing','pending','captured','failed','refunded')),
+    CHECK (status IN ('initializing','creating','pending','captured','failed','refunded')),
   failure_code text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
