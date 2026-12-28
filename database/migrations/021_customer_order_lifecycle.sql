@@ -25,7 +25,7 @@ CREATE TABLE order_payments (
   amount_paise bigint NOT NULL CHECK (amount_paise > 0),
   currency_code text NOT NULL REFERENCES currencies(code),
   status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','captured','failed','refunded')),
+    CHECK (status IN ('initializing','pending','captured','failed','refunded')),
   failure_code text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -131,12 +131,18 @@ BEGIN
                            'order_fulfillment','order_dispatches','order_fulfillment_events'] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('REVOKE ALL ON %I FROM PUBLIC, anon, authenticated', t);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO demandly_api', t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO demandly_api, demandly_app', t);
     EXECUTE format('CREATE POLICY demandly_api_access ON %I FOR ALL TO demandly_api USING (true) WITH CHECK (true)', t);
+    EXECUTE format('CREATE POLICY demandly_app_access ON %I FOR ALL TO demandly_app USING (true) WITH CHECK (true)', t);
   END LOOP;
 END $$;
 
 REVOKE EXECUTE ON FUNCTION accrue_partner_commission_for_sale() FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION sync_order_dispatch_state() FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO demandly_api, demandly_app;
+GRANT EXECUTE ON FUNCTION place_order(uuid,uuid,uuid,text,text,jsonb,bytea),
+  cancel_order(uuid,uuid), complete_order_sale(uuid,uuid,bytea,uuid,timestamptz),
+  create_otp(text,bytea), verify_otp(text,bytea)
+TO demandly_api, demandly_app;
 
 COMMIT;
