@@ -22,6 +22,10 @@ tags:
 - name: Brand
 - name: Webhooks
 - name: Agents
+- name: Customer
+- name: Orders
+- name: Rider
+- name: Partner
 security:
 - bearer: []
 paths:
@@ -96,7 +100,7 @@ paths:
     post:
       tags:
       - Auth
-      summary: Create a brand or retailer account
+      summary: Create a customer, brand, retailer, partner or rider account
       description: '`profile` for a brand: `{name, gstin?, fssai_no?}`. For a retailer: `{shop_name, category, address,
         pincode (6 digits), city?, lat?, lng?, shop_photo_url?}`.
 
@@ -1714,6 +1718,911 @@ paths:
         '200': {description: Active retailer finance offers from configured lenders}
         '401': {$ref: '#/components/responses/Error'}
         '403': {$ref: '#/components/responses/Error'}
+
+  /customer/retailers:
+    get:
+      tags: [Customer]
+      summary: List approved retailers with available inventory
+      responses:
+        '200':
+          description: Available retailers
+          content:
+            application/json:
+              schema:
+                type: object
+  /customer/catalog:
+    get:
+      tags: [Customer]
+      summary: List published products available at a selected retailer
+      parameters:
+        - in: query
+          name: retailer_id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Available products and quantities
+          content:
+            application/json:
+              schema: { type: object }
+  /customer/cart:
+    get:
+      tags: [Customer]
+      summary: Read the authenticated customer's persisted cart
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema: { type: object }
+    post:
+      tags: [Customer]
+      summary: Replace the authenticated customer's cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [retailer_id, items]
+              properties:
+                retailer_id: { type: string, format: uuid }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [product_id, quantity]
+                    properties:
+                      product_id: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200': { description: Cart saved }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Customer]
+      summary: Clear the authenticated customer's cart
+      responses:
+        '200': { description: Cart cleared }
+  /customer/checkout:
+    post:
+      tags: [Orders]
+      summary: Reserve available units and create a pending customer order and payment
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fulfilment]
+              properties:
+                fulfilment: { type: string, enum: [pickup, delivery] }
+                delivery_address: { type: string, minLength: 8, maxLength: 500 }
+      responses:
+        '201': { description: Order and payment initialized }
+        '202': { description: Payment initialization is already in progress }
+        '409': { $ref: '#/components/responses/Error' }
+  /customer/orders:
+    get:
+      tags: [Orders]
+      summary: List the authenticated customer's orders
+      responses:
+        '200': { description: Customer orders }
+  /customer/orders/{id}:
+    get:
+      tags: [Orders]
+      summary: Read an order owned by the authenticated customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Order details }
+        '404': { $ref: '#/components/responses/Error' }
+  /customer/orders/{id}/payment/mock:
+    post:
+      tags: [Orders]
+      summary: Simulate a mock Razorpay success or failure for an owned order
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [success, failure] }
+      responses:
+        '200': { description: Payment state updated }
+        '403': { $ref: '#/components/responses/Error' }
+  /retailer/customer-orders:
+    get:
+      tags: [Orders]
+      summary: List paid customer orders for the authenticated retailer
+      responses:
+        '200': { description: Retailer orders }
+  /retailer/customer-orders/{id}/fulfillment:
+    patch:
+      tags: [Orders]
+      summary: Advance an owned paid order through accepted, preparing and ready
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [accepted, preparing, ready] }
+      responses:
+        '200': { description: Fulfillment updated }
+        '409': { $ref: '#/components/responses/Error' }
+  /retailer/customer-orders/{id}/dispatch:
+    post:
+      tags: [Orders]
+      summary: Create a last-mile dispatch for a ready delivery order
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201': { description: Dispatch created }
+  /admin/order-dispatches:
+    get:
+      tags: [Admin]
+      summary: List active order dispatches for rider assignment
+      responses:
+        '200': { description: Dispatches }
+  /admin/order-dispatches/{id}/assign:
+    post:
+      tags: [Admin]
+      summary: Assign an active rider to a retailer dispatch
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rider_user_id]
+              properties:
+                rider_user_id: { type: string, format: uuid }
+      responses:
+        '200': { description: Rider assigned }
+  /admin/riders:
+    get:
+      tags: [Admin]
+      summary: List active and pending rider accounts
+      responses:
+        '200': { description: Riders }
+  /admin/riders/{id}:
+    patch:
+      tags: [Admin]
+      summary: Activate or deactivate a rider account
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active: { type: boolean }
+      responses:
+        '200': { description: Rider updated }
+  /admin/partners/{id}:
+    patch:
+      tags: [Admin]
+      summary: Approve or suspend a partner
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, approved, suspended] }
+      responses:
+        '200': { description: Partner updated }
+  /admin/partners/{id}/commission:
+    patch:
+      tags: [Admin]
+      summary: Set a partner commission rate in basis points
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [commission_bps]
+              properties:
+                commission_bps: { type: integer, minimum: 0, maximum: 10000 }
+      responses:
+        '200': { description: Commission updated }
+  /admin/retailers/{id}/partner:
+    post:
+      tags: [Admin]
+      summary: Assign an approved partner to an approved retailer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [partner_user_id]
+              properties:
+                partner_user_id: { type: string, format: uuid }
+      responses:
+        '200': { description: Partner assignment saved }
+  /partner/retailers:
+    get:
+      tags: [Partner]
+      summary: List retailers assigned to the authenticated partner
+      responses:
+        '200': { description: Partner retailer portfolio }
+  /rider/jobs:
+    get:
+      tags: [Rider]
+      summary: List dispatches assigned to the authenticated active rider
+      responses:
+        '200': { description: Rider jobs }
+  /rider/jobs/{id}/pickup:
+    post:
+      tags: [Rider]
+      summary: Confirm pickup of an assigned delivery
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Pickup confirmed }
+  /rider/jobs/{id}/deliver:
+    post:
+      tags: [Rider]
+      summary: Complete an assigned delivery using the customer's OTP
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [otp]
+              properties:
+                otp: { type: string, pattern: '^[0-9]{6}  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: A UUID generated by the client for this user action and reused on retries.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Phone:
+      type: string
+      pattern: ^\+[1-9][0-9]{7,14}$
+      example: '+919876543210'
+    Language:
+      type: string
+      enum:
+      - te
+      - hi
+      - en
+    ApprovalStatus:
+      type: string
+      enum:
+      - pending
+      - approved
+      - suspended
+    Ok:
+      type: object
+      properties:
+        ok:
+          type: boolean
+    StatusBody:
+      type: object
+      required:
+      - status
+      additionalProperties: false
+      properties:
+        status:
+          $ref: '#/components/schemas/ApprovalStatus'
+    QrList:
+      type: array
+      minItems: 1
+      maxItems: 5000
+      items:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{4,64}$
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+    ErrorCode:
+      type: string
+      description: 'Contract codes plus five additions: UNAUTHORIZED (401, bad or expired token), INVALID_OTP (401),
+        NOT_FOUND (404), INVALID_SIGNATURE (400, webhook), INTERNAL (500/502).
+
+        '
+      enum:
+      - UNKNOWN_QR
+      - SALE_ID_REUSED
+      - ALREADY_SOLD
+      - NOT_IN_YOUR_STOCK
+      - RETAILER_NOT_APPROVED
+      - EXPIRED
+      - BAD_PRICE
+      - BAD_REQUEST
+      - REQUEST_ID_REUSED
+      - OTP_RATE_LIMIT
+      - NOT_ALLOWED
+      - NOT_AVAILABLE
+      - NOT_IN_TRANSIT_TO_YOU
+      - UNIT_RESERVED
+      - STOCK_LIMIT
+      - CAPACITY_EXCEEDED
+      - RESTOCK_NOT_ALLOWED
+      - DONATE_NOT_ALLOWED
+      - OUT_OF_STOCK
+      - ORDER_CHANGED
+      - BAD_PROOF
+      - BUNDLE_MISMATCH
+      - UNKNOWN_SALE
+      - ALREADY_REVERSED
+      - BAD_AMOUNT
+      - UNKNOWN_SETTLEMENT
+      - AMOUNT_MISMATCH
+      - DUPLICATE_PAYMENT
+      - CAP_EXCEEDED
+      - FEATURE_DISABLED
+      - UNAUTHORIZED
+      - INVALID_OTP
+      - NOT_FOUND
+      - INVALID_SIGNATURE
+      - INTERNAL
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - admin
+          - brand
+          - retailer
+          - partner
+          - rider
+          - customer
+        language:
+          $ref: '#/components/schemas/Language'
+        country_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Tokens:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Access token (JWT, 15 minutes).
+        refresh_token:
+          type: string
+          description: Single-use, 30 days.
+        expires_in:
+          type: integer
+        user:
+          $ref: '#/components/schemas/User'
+    VerifyResult:
+      type: object
+      properties:
+        token:
+          type: string
+          nullable: true
+        refresh_token:
+          type: string
+        expires_in:
+          type: integer
+        user:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          nullable: true
+        signup_token:
+          type: string
+    RegisterResult:
+      allOf:
+      - $ref: '#/components/schemas/Tokens'
+      - type: object
+        properties:
+          profile:
+            type: object
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        brand_id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        name:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        mrp_paise:
+          type: integer
+        retailer_margin_bps:
+          type: integer
+        platform_fee_bps:
+          type: integer
+        delivery_fee_paise:
+          type: integer
+        currency_code:
+          type: string
+        tax_code:
+          type: string
+          nullable: true
+        shelf_life_days:
+          type: integer
+          nullable: true
+        min_remaining_days:
+          type: integer
+        moq:
+          type: integer
+        is_trial_pack:
+          type: boolean
+        warranty_days:
+          type: integer
+          nullable: true
+        disposal_info:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+    ProductInput:
+      type: object
+      required:
+      - sku
+      - name
+      - mrp_paise
+      - retailer_margin_bps
+      - platform_fee_bps
+      additionalProperties: false
+      properties:
+        sku:
+          type: string
+          maxLength: 64
+        name:
+          type: string
+          maxLength: 200
+        image_url:
+          type: string
+          pattern: ^https?://
+        mrp_paise:
+          type: integer
+          minimum: 1
+        retailer_margin_bps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        platform_fee_bps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        delivery_fee_paise:
+          type: integer
+          minimum: 0
+          default: 0
+        tax_code:
+          type: string
+        shelf_life_days:
+          type: integer
+          minimum: 1
+        min_remaining_days:
+          type: integer
+          minimum: 0
+          default: 0
+        moq:
+          type: integer
+          minimum: 1
+          default: 1
+        is_trial_pack:
+          type: boolean
+          default: false
+        warranty_days:
+          type: integer
+          minimum: 0
+        disposal_info:
+          type: string
+    Batch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        batch_no:
+          type: string
+        mfg_date:
+          type: string
+          format: date
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        quantity:
+          type: integer
+    ProductRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        name:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+        mrp_paise:
+          type: integer
+        brand_name:
+          type: string
+    StockLine:
+      type: object
+      properties:
+        product:
+          $ref: '#/components/schemas/ProductRef'
+        units_left:
+          type: integer
+        oldest_received_at:
+          type: string
+          format: date-time
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+    UnitInfo:
+      type: object
+      properties:
+        qr_code:
+          type: string
+        status:
+          type: string
+          enum:
+          - at_brand
+          - in_transit
+          - at_retailer
+          - sold
+          - returned
+          - damaged
+          - expired
+          - recycled
+          - donated
+          - lost
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        batch_no:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+          nullable: true
+        product:
+          $ref: '#/components/schemas/ProductRef'
+    Sale:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        qr_code:
+          type: string
+        retailer_id:
+          type: string
+          format: uuid
+        client_sale_id:
+          type: string
+          format: uuid
+        price_paise:
+          type: integer
+        retailer_paise:
+          type: integer
+        platform_paise:
+          type: integer
+        brand_paise:
+          type: integer
+        currency_code:
+          type: string
+        sold_at:
+          type: string
+          format: date-time
+    Wallet:
+      type: object
+      properties:
+        balance_paise:
+          type: integer
+          description: Negative = the party owes money.
+        currency_code:
+          type: string
+        payable_paise:
+          type: integer
+          description: Brands only.
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              kind:
+                type: string
+                enum:
+                - sale_due
+                - sale_revenue
+                - platform_fee
+                - payment
+                - adjustment
+                - risk_contribution
+                - claim_payout
+              amount_paise:
+                type: integer
+              currency_code:
+                type: string
+              sale_id:
+                type: string
+                format: uuid
+                nullable: true
+              settlement_id:
+                type: string
+                format: uuid
+                nullable: true
+              created_at:
+                type: string
+                format: date-time
+        next_cursor:
+          type: string
+          nullable: true
+    Settlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        party:
+          type: string
+          enum:
+          - retailer
+          - brand
+        party_id:
+          type: string
+          format: uuid
+        amount_paise:
+          type: integer
+        currency_code:
+          type: string
+        status:
+          type: string
+          enum:
+          - pending
+          - paid
+          - failed
+        gateway_ref:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+    Dispute:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        retailer_id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+          nullable: true
+        qr_code:
+          type: string
+          nullable: true
+        reason:
+          type: string
+        photo_url:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - open
+          - resolved
+          - rejected
+        created_at:
+          type: string
+          format: date-time
+    Dashboard:
+      type: object
+      properties:
+        stocked_units:
+          type: integer
+        sold_7d:
+          type: integer
+        by_product:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id:
+                type: string
+                format: uuid
+              sku:
+                type: string
+              name:
+                type: string
+              stocked_units:
+                type: integer
+              sold_7d:
+                type: integer
+        by_pincode:
+          type: array
+          items:
+            type: object
+            properties:
+              pincode:
+                type: string
+              stocked_units:
+                type: integer
+              sold_7d:
+                type: integer
+ }
+      responses:
+        '200': { description: Delivery completed and sale recorded }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/reports/test-email:
+    post:
+      tags: [Agents, Admin]
+      summary: Send an authenticated one-off report email via Resend
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, format: email }
+                period: { type: string, enum: [daily, weekly] }
+      responses:
+        '200': { description: Resend accepted the report email and returned a provider ID }
+        '503': { $ref: '#/components/responses/Error' }
 
 components:
   securitySchemes:
