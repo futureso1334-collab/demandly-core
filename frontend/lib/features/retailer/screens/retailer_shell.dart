@@ -14,6 +14,7 @@ import '../../../core/widgets/offline_banner.dart';
 import '../../../core/widgets/state_views.dart';
 import '../data/retailer_providers.dart';
 import 'retailer_more_screen.dart';
+import 'retailer_orders_screen.dart';
 
 class RetailerShell extends ConsumerStatefulWidget {
   const RetailerShell({super.key});
@@ -34,11 +35,11 @@ class _RetailerShellState extends ConsumerState<RetailerShell> {
       }
     });
     final s = ref.watch(stringsProvider);
-    final labels = ['retailer.home','retailer.stock','retailer.scan','retailer.wallet','retailer.support'];
-    final icons = [Icons.home_outlined,Icons.inventory_2_outlined,Icons.qr_code_scanner,Icons.account_balance_wallet_outlined,Icons.support_agent];
+    final labels = ['retailer.home','retailer.orders','retailer.stock','retailer.scan','retailer.wallet','retailer.support'];
+    final icons = [Icons.home_outlined,Icons.receipt_long_outlined,Icons.inventory_2_outlined,Icons.qr_code_scanner,Icons.account_balance_wallet_outlined,Icons.support_agent];
     return Scaffold(
       appBar: AppBar(title: const Text('Demandly'), actions: [IconButton(icon: const Icon(Icons.language), onPressed: () => context.go('/language?change=1'))]),
-      body: OfflineBanner(child: IndexedStack(index: tab, children: const [RetailerHome(), RetailerStock(), RetailerScan(), RetailerWallet(), RetailerSupport()])),
+      body: OfflineBanner(child: IndexedStack(index: tab, children: const [RetailerHome(), RetailerOrdersScreen(), RetailerStock(), RetailerScan(), RetailerWallet(), RetailerSupport()])),
       bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab=v), destinations: [for (var i=0;i<labels.length;i++) NavigationDestination(icon: Icon(icons[i]), label: s.t(labels[i]))]),
     );
   }
