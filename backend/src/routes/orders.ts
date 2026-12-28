@@ -14,7 +14,7 @@ const itemSchema = {
     properties: { product_id: uuid, quantity: { type: 'integer', minimum: 1, maximum: 50 } } },
 } as const;
 
-type CartItem = { product_id: string; qty: number };
+type CartItem = { product_id: string; quantity: number };
 type OrderResult = { order_id: string; total_paise: number };
 
 async function addEvent(
@@ -149,7 +149,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     }
     const customer = await ctx.db.query<{ phone: string }>('SELECT phone FROM users WHERE id=$1 AND role=\'customer\'', [customerId]);
     if (!customer.rows[0]) throw new AppError('NOT_ALLOWED', 'Customer account is unavailable.');
-    const cart = await ctx.db.query<{ retailer_id: string; items: CartItem[] }>(
+    const cart = await ctx.db.query<{ retailer_id: string; items: { product_id: string; qty: number }[] }>(
       `SELECT c.retailer_id,coalesce(jsonb_agg(jsonb_build_object('product_id',i.product_id,'qty',i.quantity))
         FILTER(WHERE i.product_id IS NOT NULL),'[]'::jsonb) AS items
        FROM customer_carts c LEFT JOIN customer_cart_items i ON i.customer_user_id=c.customer_user_id
