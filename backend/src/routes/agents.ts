@@ -18,7 +18,7 @@ const periodProps = {
 };
 
 export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
-  app.get('/agents', { preHandler: ctx.auth.authenticate }, async (req) => {
+  app.get('/agents', { preHandler: ctx.auth.requireRole('admin','brand','retailer','partner','rider','customer') }, async (req) => {
     const p = me(req);
     const common = ['sales-insights', 'stock-advisor', 'report-agent'];
     return { agents: p.role === 'retailer'
@@ -27,7 +27,7 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post('/agents/sales-insights', {
-    preHandler: ctx.auth.authenticate,
+    preHandler: ctx.auth.requireRole('admin','brand','retailer'),
     schema: { body: { type: 'object', additionalProperties: false, properties: periodProps } },
   }, async (req) => {
     const p = me(req); assertAgentRole(p, ['admin', 'brand', 'retailer']);
