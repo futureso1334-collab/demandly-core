@@ -19,6 +19,7 @@ import { disputeRoutes } from './routes/disputes.js';
 import { brandRoutes } from './routes/brand.js';
 import { moduleRoutes } from './routes/modules.js';
 import { agentRoutes } from './routes/agents.js';
+import { orderRoutes } from './routes/orders.js';
 
 declare module 'fastify' { interface FastifyRequest { rawBody?: Buffer } }
 
@@ -110,6 +111,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     await disputeRoutes(api, ctx);
     await brandRoutes(api, ctx);
     await moduleRoutes(api, ctx);
+    await orderRoutes(api, ctx);
     await agentRoutes(api, ctx);
   }, { prefix: '/api/v1' });
   await payPageRoute(app, ctx);
