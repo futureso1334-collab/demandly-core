@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import type { Ctx } from '../context.js';
+import type { Queryable } from '../db.js';
 import { me } from '../auth.js';
 import { AppError } from '../errors.js';
 import { newOtpCode, otpHash } from '../crypto.js';
@@ -17,9 +18,9 @@ type CartItem = { product_id: string; quantity: number };
 type OrderResult = { order_id: string; total_paise: number };
 
 async function addEvent(
-  ctx: Ctx, orderId: string, actorId: string, from: string | null, to: string, note?: string,
+  db: Queryable, orderId: string, actorId: string, from: string | null, to: string, note?: string,
 ) {
-  await ctx.db.query(
+  await db.query(
     `INSERT INTO order_fulfillment_events(order_id,actor_user_id,from_status,to_status,note)
      VALUES($1,$2,$3,$4,$5)`,
     [orderId, actorId, from, to, note ?? null],
@@ -136,6 +137,12 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
   }, async (req, reply) => {
     const customerId = me(req).userId;
     const rid = requestId(req.headers);
+    const prior = await ctx.db.query<{ id: string; order_id: string; provider_order_id: string; amount_paise: number; status: string }>(
+      `SELECT p.id,p.order_id,p.provider_order_id,p.amount_paise,p.status FROM order_payments p
+        JOIN orders o ON o.id=p.order_id WHERE p.request_id=$1 AND o.customer_user_id=$2`, [rid, customerId],
+    );
+    if (prior.rows[0]) return reply.code(200).send({ order_id: prior.rows[0].order_id,
+      total_paise: prior.rows[0].amount_paise, payment: prior.rows[0], mode: ctx.cfg.razorpayMode, idempotent: true });
     const b = req.body as { fulfilment: 'pickup'|'delivery'; delivery_address?: string };
     if (b.fulfilment === 'delivery' && !b.delivery_address?.trim()) {
       throw new AppError('BAD_REQUEST', 'delivery_address is required for delivery.');
@@ -277,7 +284,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       await c.query(`UPDATE order_payments SET status='failed',failure_code='MOCK_PAYMENT_FAILED',updated_at=now() WHERE id=$1`, [p.id]);
       await c.query('SELECT cancel_order($1,$2)', [randomUUID(), id]);
       await c.query(`UPDATE order_fulfillment SET status='cancelled',updated_at=now() WHERE order_id=$1`, [id]);
-      await addEvent(ctx, id, me(req).userId, 'awaiting_payment', 'cancelled', 'Mock payment failed');
+      await addEvent(c, id, me(req).userId, 'awaiting_payment', 'cancelled', 'Mock payment failed');
       return { order_id: id, payment_status: 'failed', order_status: 'cancelled' };
     });
   });
@@ -314,7 +321,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!current) throw new AppError('NOT_FOUND', 'Paid order not found for this retailer.');
       if (allowed[current] !== next) throw new AppError('CONFLICT', 'Invalid fulfillment status transition.', 409);
       await c.query(`UPDATE order_fulfillment SET status=$2,updated_at=now() WHERE order_id=$1`, [id,next]);
-      await addEvent(ctx,id,me(req).userId,current,next);
+      await addEvent(c,id,me(req).userId,current,next);
       return { order_id:id, fulfillment_status:next };
     });
   });
@@ -343,7 +350,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
          VALUES($1,$2,$3) RETURNING id`, [id,o.retailer_id,me(req).userId],
       );
       await c.query(`UPDATE order_fulfillment SET status='dispatched',updated_at=now() WHERE order_id=$1`, [id]);
-      await addEvent(ctx,id,me(req).userId,'ready','dispatched');
+      await addEvent(c,id,me(req).userId,'ready','dispatched');
       return dispatch.rows[0];
     });
     return reply.code(201).send({ order_id:id, dispatch_id:row.id, status:'created' });
@@ -372,7 +379,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
         throw new AppError('NOT_ALLOWED', 'Rider and retailer belong to different hubs.');
       }
       await c.query(`UPDATE order_dispatches SET rider_user_id=$2,status='assigned',assigned_at=now(),updated_at=now() WHERE id=$1`, [id,riderId]);
-      await addEvent(ctx,d.rows[0].order_id,me(req).userId,'dispatched','assigned', 'Rider assigned');
+      await addEvent(c,d.rows[0].order_id,me(req).userId,'dispatched','assigned', 'Rider assigned');
       return { dispatch_id:id, order_id:d.rows[0].order_id, rider_user_id:riderId, status:'assigned' };
     });
   });
@@ -401,7 +408,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!r.rows[0] || r.rows[0].status !== 'assigned') throw new AppError('NOT_FOUND', 'Assigned rider job not found.');
       await c.query(`UPDATE order_dispatches SET status='picked_up',picked_up_at=now(),updated_at=now() WHERE id=$1`, [id]);
       await c.query(`UPDATE order_fulfillment SET updated_at=now() WHERE order_id=$1`, [r.rows[0].order_id]);
-      await addEvent(ctx,r.rows[0].order_id,me(req).userId,'dispatched','out_for_delivery');
+      await addEvent(c,r.rows[0].order_id,me(req).userId,'dispatched','out_for_delivery');
       return { dispatch_id:id, order_id:r.rows[0].order_id, status:'picked_up' };
     });
   });
@@ -418,14 +425,16 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       const r = await c.query<{ order_id: string; status: string; phone: string }>(
         `SELECT d.order_id,d.status,u.phone FROM order_dispatches d JOIN orders o ON o.id=d.order_id
           JOIN users u ON u.id=o.customer_user_id
-         WHERE d.id=$1 AND d.rider_user_id=$2 FOR UPDATE OF d,o`, [id,me(req).userId],
+         WHERE d.id=$1 AND d.rider_user_id=$2
+            AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')
+          FOR UPDATE OF d,o`, [id,me(req).userId],
       );
       if (!r.rows[0] || r.rows[0].status !== 'picked_up') throw new AppError('NOT_FOUND', 'Picked-up rider job not found.');
       const hash = otpHash(ctx.cfg.otpSecret,r.rows[0].phone,otp);
       await c.query('SELECT complete_order_sale($1,$2,$3,$4,$5)', [rid,r.rows[0].order_id,hash,null,new Date().toISOString()]);
       await c.query(`UPDATE order_dispatches SET status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1`, [id]);
       await c.query(`UPDATE order_fulfillment SET status='delivered',updated_at=now() WHERE order_id=$1`, [r.rows[0].order_id]);
-      await addEvent(ctx,r.rows[0].order_id,me(req).userId,'dispatched','delivered');
+      await addEvent(c,r.rows[0].order_id,me(req).userId,'dispatched','delivered');
       return { dispatch_id:id, order_id:r.rows[0].order_id, status:'delivered' };
     });
   });
