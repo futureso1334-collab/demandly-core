@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/i18n/locale_controller.dart';
 import '../data/brand_repository.dart';
 import 'brand_screen_common.dart';
