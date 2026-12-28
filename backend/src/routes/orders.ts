@@ -44,6 +44,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
          JOIN brands br ON br.id=p.brand_id AND br.status='approved'
         WHERE r.status='approved'
           AND (b.expiry_date IS NULL OR b.expiry_date > current_date)
+          AND NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.unit_id=u.id AND oi.status='reserved')
         GROUP BY r.id ORDER BY r.city NULLS LAST,r.shop_name`,
     );
     return { items: r.rows };
