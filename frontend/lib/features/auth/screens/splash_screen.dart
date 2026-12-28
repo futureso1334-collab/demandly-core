@@ -29,7 +29,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.watch(stringsProvider);
     return Scaffold(
       backgroundColor: AppColors.primary,
       body: Center(
