@@ -51,7 +51,7 @@ test('every contract error code has an HTTP status', () => {
   for (const c of [...phase1, ...added]) assert.ok(STATUS[c], c);
 });
 
-const base = { DATABASE_URL: 'postgres://x', OPENAI_API_KEY: 'sk-test-only-not-a-real-key', JWT_SECRET: 'j'.repeat(40), OTP_SECRET: 'o'.repeat(40), RAZORPAY_KEY_ID: 'k', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w', WEBHOOK_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64') };
+const base = { DATABASE_URL: 'postgres://x', OPENAI_API_KEY: 'sk-test-only-not-a-real-key', JWT_SECRET: 'j'.repeat(40), OTP_SECRET: 'o'.repeat(40), RAZORPAY_KEY_ID: 'k', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w', WEBHOOK_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'), CORS_ORIGINS: 'https://demandly-core.vercel.app' };
 
 test('config: required secrets, no dev shortcuts in production', () => {
   assert.equal(loadConfig(base).port, 3000);
