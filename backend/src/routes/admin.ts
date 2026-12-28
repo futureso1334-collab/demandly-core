@@ -30,7 +30,6 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   for (const [path, table, cols] of [
     ['brands', 'brands', 'id, name, gstin, fssai_no, status'],
     ['retailers', 'retailers', 'id, shop_name, category, pincode, status'],
-    ['partners', 'partners', 'user_id, name, commission_bps, status'],
   ] as const) {
     app.patch(`/admin/${path}/:id`, {
       preHandler: admin,
@@ -48,6 +47,25 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     });
   }
 
+
+  app.patch('/admin/partners/:id', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['status'], additionalProperties: false,
+      properties: { status: { enum: ['pending','approved','suspended'] } } } },
+  }, async (req) => {
+    const partnerId = (req.params as { id: string }).id;
+    const status = (req.body as { status: string }).status;
+    return ctx.db.tx(async (c) => {
+      const old = await c.query<{ status: string }>('SELECT status FROM partners WHERE user_id=$1 FOR UPDATE',[partnerId]);
+      if (!old.rows[0]) throw new AppError('NOT_FOUND','Partner not found.');
+      const updated = await c.query(
+        'UPDATE partners SET status=$2 WHERE user_id=$1 RETURNING user_id,name,commission_bps,status',
+        [partnerId,status],
+      );
+      await audit(c,me(req).userId,'partner.status','partners',partnerId,{from:old.rows[0].status,to:status});
+      return updated.rows[0];
+    });
+  });
 
   app.put('/admin/retailers/:id/partner', {
     preHandler: admin,
