@@ -17,6 +17,11 @@ const itemSchema = {
 type CartItem = { product_id: string; quantity: number };
 type OrderResult = { order_id: string; total_paise: number };
 
+async function ensureActiveRider(ctx: Ctx, userId: string) {
+  const r = await ctx.db.query<{ active: boolean }>('SELECT active FROM riders WHERE user_id=$1',[userId]);
+  if (!r.rows[0]?.active) throw new AppError('NOT_ALLOWED','Rider account is awaiting operations approval.');
+}
+
 async function addEvent(
   db: Queryable, orderId: string, actorId: string, from: string | null, to: string, note?: string,
 ) {
@@ -420,6 +425,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.get('/rider/jobs', { preHandler: ctx.auth.requireRole('rider') }, async (req) => {
+    await ensureActiveRider(ctx,me(req).userId);
     const r = await ctx.db.query(
       `SELECT d.id AS dispatch_id,d.status AS dispatch_status,d.created_at,d.assigned_at,d.picked_up_at,
               o.id AS order_id,o.total_paise,o.currency_code,o.delivery_address,o.status AS order_status,
@@ -436,6 +442,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } },
   }, async (req) => {
     const id = (req.params as { id: string }).id;
+    await ensureActiveRider(ctx,me(req).userId);
     return ctx.db.tx(async (c) => {
       const r = await c.query<{ order_id: string; status: string }>(
         `SELECT order_id,status FROM order_dispatches WHERE id=$1 AND rider_user_id=$2 FOR UPDATE`, [id,me(req).userId],
@@ -456,6 +463,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     const id = (req.params as { id: string }).id;
     const otp = (req.body as { otp: string }).otp;
     const rid = requestId(req.headers);
+    await ensureActiveRider(ctx,me(req).userId);
     return ctx.db.tx(async (c) => {
       const r = await c.query<{ order_id: string; status: string; phone: string }>(
         `SELECT d.order_id,d.status,u.phone FROM order_dispatches d JOIN orders o ON o.id=d.order_id
