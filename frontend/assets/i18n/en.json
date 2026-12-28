@@ -68,6 +68,7 @@
   "register.gstin_optional": "GSTIN (optional)",
   "register.fssai_optional": "FSSAI number (optional)",
   "retailer.home": "Home",
+  "retailer.orders": "Orders",
   "retailer.stock": "Stock",
   "retailer.scan": "Scan",
   "retailer.wallet": "Wallet",
