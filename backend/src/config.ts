@@ -121,6 +121,17 @@ export function loadConfig(env: Env = process.env): Config {
   }
   if (allowMockPayments) need(env, 'RAZORPAY_WEBHOOK_SECRET');
 
+  const corsOrigins = (env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (corsOrigins.some((origin) => origin.includes('[') || origin.includes(']'))) {
+    throw new Error('CORS_ORIGINS must be comma-separated URLs without square brackets');
+  }
+  if (prod && corsOrigins.length === 0) {
+    throw new Error('Production requires at least one CORS_ORIGINS entry');
+  }
+
   const webhookEncryptionKey = env.WEBHOOK_ENCRYPTION_KEY ?? '';
   if (
     prod &&
@@ -136,10 +147,7 @@ export function loadConfig(env: Env = process.env): Config {
     host: env.HOST ?? '0.0.0.0',
     port: int(env, 'PORT', 3000),
     publicBaseUrl: (env.PUBLIC_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, ''),
-    corsOrigins: (env.CORS_ORIGINS ?? '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    corsOrigins,
     trustProxy: env.TRUST_PROXY === 'true',
     databaseUrl: need(env, 'DATABASE_URL'),
     dbPoolMax: int(env, 'DB_POOL_MAX', 10),
