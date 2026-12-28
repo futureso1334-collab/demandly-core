@@ -19,6 +19,7 @@ export interface Config {
   smsHttpToken: string;
   devFixedOtp: string | null;
   razorpayMode: 'mock' | 'live';
+  allowMockPayments: boolean;
   razorpayKeyId: string;
   razorpayKeySecret: string;
   razorpayWebhookSecret: string;
@@ -111,9 +112,14 @@ export function loadConfig(env: Env = process.env): Config {
   if (prod && smsProvider === 'mock') {
     throw new Error('SMS_PROVIDER=mock is not allowed in production');
   }
-  if (prod && razorpayMode === 'mock') {
-    throw new Error('RAZORPAY_MODE=mock is not allowed in production');
+  const allowMockPayments = env.ALLOW_MOCK_PAYMENTS === 'true';
+  if (prod && razorpayMode === 'mock' && !allowMockPayments) {
+    throw new Error('Production mock payments require ALLOW_MOCK_PAYMENTS=true');
   }
+  if (allowMockPayments && razorpayMode !== 'mock') {
+    throw new Error('ALLOW_MOCK_PAYMENTS=true is valid only with RAZORPAY_MODE=mock');
+  }
+  if (allowMockPayments) need(env, 'RAZORPAY_WEBHOOK_SECRET');
 
   const webhookEncryptionKey = env.WEBHOOK_ENCRYPTION_KEY ?? '';
   if (
@@ -149,6 +155,7 @@ export function loadConfig(env: Env = process.env): Config {
     msg91OtpTemplateId: env.MSG91_OTP_TEMPLATE_ID ?? '',
     devFixedOtp,
     razorpayMode,
+    allowMockPayments,
     razorpayKeyId:
       razorpayMode === 'live'
         ? need(env, 'RAZORPAY_KEY_ID')
@@ -158,7 +165,7 @@ export function loadConfig(env: Env = process.env): Config {
         ? need(env, 'RAZORPAY_KEY_SECRET')
         : (env.RAZORPAY_KEY_SECRET ?? ''),
     razorpayWebhookSecret:
-      razorpayMode === 'live'
+      razorpayMode === 'live' || allowMockPayments
         ? need(env, 'RAZORPAY_WEBHOOK_SECRET')
         : (env.RAZORPAY_WEBHOOK_SECRET ?? ''),
     webhookEncryptionKey,
