@@ -120,13 +120,12 @@ class RolePortalScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(stringsProvider);
-    // All role-specific entries remain hidden until their matching API contract
-    // has been verified. The opt-in is demo-only; real mode never exposes them.
-    final roleEntriesVisible = true;
+    // Unverified role modules must never appear in a real-data build.
+    final roleEntriesVisible = AppConfig.useMock;
     final modules = [
       ...(roleEntriesVisible
           ? (roleModules[role] ?? const <RoleModule>[]).where(
-              (module) => true,
+              (module) => backendVerifiedRoleModuleIds.contains(module.id),
             )
           : const <RoleModule>[]),
       ...commonModules,
