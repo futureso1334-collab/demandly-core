@@ -68,6 +68,7 @@
   "register.gstin_optional": "GSTIN (वैकल्पिक)",
   "register.fssai_optional": "FSSAI नंबर (वैकल्पिक)",
   "retailer.home": "होम",
+  "retailer.orders": "ऑर्डर",
   "retailer.stock": "स्टॉक",
   "retailer.scan": "स्कैन",
   "retailer.wallet": "वॉलेट",
