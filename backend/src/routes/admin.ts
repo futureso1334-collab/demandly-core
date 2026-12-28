@@ -14,9 +14,28 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
     const r = await ctx.db.query(
       `SELECT rd.user_id,u.name,rd.hub_id,rd.active
          FROM riders rd JOIN users u ON u.id=rd.user_id
-        WHERE rd.active=true AND u.status='active' ORDER BY u.name LIMIT 200`,
+        WHERE u.status='active' ORDER BY rd.active DESC,u.name LIMIT 200`,
     );
     return { items:r.rows };
+  });
+
+  app.patch('/admin/riders/:id', {
+    preHandler: admin,
+    schema: { params: idParams, body: { type: 'object', required: ['active'], additionalProperties: false,
+      properties: { active: { type: 'boolean' } } } },
+  }, async (req) => {
+    const riderId = (req.params as { id: string }).id;
+    const active = (req.body as { active: boolean }).active;
+    return ctx.db.tx(async (c) => {
+      const old = await c.query<{ active: boolean }>('SELECT active FROM riders WHERE user_id=$1 FOR UPDATE',[riderId]);
+      if (!old.rows[0]) throw new AppError('NOT_FOUND','Rider not found.');
+      const updated = await c.query(
+        'UPDATE riders SET active=$2 WHERE user_id=$1 RETURNING user_id,hub_id,active',
+        [riderId,active],
+      );
+      await audit(c,me(req).userId,'rider.active','riders',riderId,{from:old.rows[0].active,to:active});
+      return updated.rows[0];
+    });
   });
 
   app.get('/admin/approvals', {
