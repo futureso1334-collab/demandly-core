@@ -37,7 +37,6 @@ class MockTransport implements ApiTransport {
   final List<Map<String, dynamic>> _mockBatches = [];
   final List<Map<String, dynamic>> _mockBrandSettlements = [];
   final List<Map<String, dynamic>> _mockBrandReturns = [];
-  final List<Map<String, dynamic>> _mockBrandPromotions = [];
   final Map<String, Map<String, dynamic>> _mockBatchIdempotency = {};
   int _mockCapacity = 80;
 
