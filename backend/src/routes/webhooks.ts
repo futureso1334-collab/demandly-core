@@ -10,7 +10,7 @@ const EXPECTED_FAILURES = new Set(['DUPLICATE_PAYMENT', 'AMOUNT_MISMATCH', 'UNKN
 
 export async function webhookRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/webhooks/razorpay', async (req, reply) => {
-    if (ctx.cfg.razorpayMode !== 'live') {
+    if (ctx.cfg.razorpayMode !== 'live' && !ctx.cfg.allowMockPayments) {
       throw new AppError('INTERNAL', 'Razorpay webhooks are disabled in mock mode.', 503);
     }
     const raw = req.rawBody;
