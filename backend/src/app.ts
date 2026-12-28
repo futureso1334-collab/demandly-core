@@ -42,7 +42,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     sms: deps.sms ?? createSms(cfg, (m) => app.log.info(m)),
     gateway: deps.gateway ?? createGateway(cfg),
     fraud: new FraudMonitor(db),
-    auth: makeAuth(cfg),
+    auth: makeAuth(cfg, db),
   };
   app.decorateRequest('principal', null);
   app.addHook('onClose', async () => { if (!deps.db) await db.close(); });
