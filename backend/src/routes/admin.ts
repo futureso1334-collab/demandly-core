@@ -31,7 +31,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
                            u.id AS user_id, u.name AS owner_name, u.phone
                       FROM retailers r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at, r.id LIMIT 200`, [status]),
       ctx.db.query(`SELECT p.user_id AS id,p.name,p.commission_bps,p.status,p.created_at,u.name AS owner_name,u.phone
-                      FROM partners p JOIN users u ON u.id=p.user_id WHERE p.status=$1 ORDER BY p.created_at,p.user_id LIMIT 200`, [status]),
+                      FROM partners p JOIN users u ON u.id=p.user_id WHERE p.status=$1 ORDER BY p.user_id LIMIT 200`, [status]),
     ]);
     return { brands: brands.rows, retailers: retailers.rows, partners: partners.rows };
   });
