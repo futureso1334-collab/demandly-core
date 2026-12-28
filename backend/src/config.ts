@@ -12,7 +12,9 @@ export interface Config {
   accessTtlSec: number;
   refreshTtlSec: number;
   signupTtlSec: number;
-  smsProvider: 'mock' | 'http';
+  smsProvider: 'mock' | 'http' | 'msg91';
+  msg91AuthKey: string;
+  msg91OtpTemplateId: string;
   smsHttpUrl: string;
   smsHttpToken: string;
   devFixedOtp: string | null;
@@ -71,8 +73,12 @@ export function loadConfig(env: Env = process.env): Config {
     throw new Error('Production requires explicit SMS_PROVIDER=http and real SMS gateway credentials');
   }
   const smsProvider = (env.SMS_PROVIDER ?? 'mock') as Config['smsProvider'];
-  if (!['mock', 'http'].includes(smsProvider)) {
-    throw new Error('SMS_PROVIDER must be mock or http');
+  if (!['mock', 'http', 'msg91'].includes(smsProvider)) {
+    throw new Error('SMS_PROVIDER must be mock, http, or msg91');
+  }
+  if (smsProvider === 'msg91') {
+    need(env, 'MSG91_AUTH_KEY');
+    need(env, 'MSG91_OTP_TEMPLATE_ID');
   }
   if (smsProvider === 'http') {
     need(env, 'SMS_HTTP_URL');
@@ -139,6 +145,8 @@ export function loadConfig(env: Env = process.env): Config {
     smsProvider,
     smsHttpUrl: env.SMS_HTTP_URL ?? '',
     smsHttpToken: env.SMS_HTTP_TOKEN ?? '',
+    msg91AuthKey: env.MSG91_AUTH_KEY ?? '',
+    msg91OtpTemplateId: env.MSG91_OTP_TEMPLATE_ID ?? '',
     devFixedOtp,
     razorpayMode,
     razorpayKeyId:
