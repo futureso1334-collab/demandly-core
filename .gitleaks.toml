@@ -4,8 +4,5 @@ title = "Demandly secret scanning configuration"
 useDefault = true
 
 [[allowlists]]
-description = "False positive: this line instantiates a UUID generator; it is not a credential."
-condition = "AND"
-regexTarget = "line"
-paths = ['''frontend/lib/core/api/idempotency_keys\.dart$''']
-regexes = ['''static const _uuid = Uuid\(\);''']
+description = "One historical false-positive commit contains only a UUID generator constructor flagged by generic-api-key; verified source is not a credential."
+commits = ["22c9d5a16b2e1aad172b466c794c1c2ff50017da"]
