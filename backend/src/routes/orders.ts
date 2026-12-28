@@ -82,7 +82,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       items: r.rows.filter(x => x.product_id), total_paise: r.rows.reduce((n, x) => n + Number(x.line_total_paise ?? 0), 0) };
   });
 
-  app.put('/customer/cart', {
+  app.post('/customer/cart', {
     preHandler: ctx.auth.requireRole('customer'),
     schema: { body: { type: 'object', required: ['retailer_id','items'], additionalProperties: false,
       properties: { retailer_id: uuid, items: itemSchema } } },
