@@ -39,8 +39,33 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart format --output=none lib
-      - run: flutter analyze --no-pub
-      - run: flutter build web --release --dart-define=API_MODE=real --dart-define=API_BASE_URL=https://demandly-core.onrender.com/api/v1 --no-wasm-dry-run
+      - name: Analyze Flutter
+        id: analyze
+        continue-on-error: true
+        run: |
+          flutter analyze --no-pub --format=machine > "$RUNNER_TEMP/flutter-analyze.txt" 2>&1
+          cat "$RUNNER_TEMP/flutter-analyze.txt"
+      - name: Build Flutter web
+        id: build
+        continue-on-error: true
+        run: |
+          flutter build web --release --dart-define=API_MODE=real --dart-define=API_BASE_URL=https://demandly-core.onrender.com/api/v1 --no-wasm-dry-run 2>&1 | tee "$RUNNER_TEMP/flutter-build.txt"
+      - name: Upload Flutter diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-build-diagnostics
+          path: |
+            ${{ runner.temp }}/flutter-analyze.txt
+            ${{ runner.temp }}/flutter-build.txt
+          if-no-files-found: ignore
+      - name: Enforce Flutter quality gates
+        if: always()
+        env:
+          ANALYZE_OUTCOME: ${{ steps.analyze.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          test "$ANALYZE_OUTCOME" = "success" && test "$BUILD_OUTCOME" = "success"
 
   secret-scan:
     runs-on: ubuntu-latest
