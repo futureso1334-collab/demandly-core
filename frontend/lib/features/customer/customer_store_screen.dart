@@ -91,6 +91,23 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
 
   Future<void> _selectRetailer(String? value) async {
     if (value == null) return;
+    if (_cart.isNotEmpty && _retailerId != null && _retailerId != value) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Change store?'),
+          content: const Text('Changing stores will clear the items currently in your cart.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Keep cart')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Clear and change')),
+          ],
+        ),
+      );
+      if (replace != true) return;
+      await ref.read(apiClientProvider).delete('/customer/cart');
+      if (!mounted) return;
+      setState(() => _cart = []);
+    }
     setState(() {
       _retailerId = value;
       _products = [];
