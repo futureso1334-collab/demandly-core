@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/i18n/locale_controller.dart';
 import '../../../core/providers.dart';
-import '../data/brand_repository.dart';
 import 'brand_screen_common.dart';
 
 class BrandBatchesScreen extends ConsumerStatefulWidget { const BrandBatchesScreen({super.key}); @override ConsumerState<BrandBatchesScreen> createState()=>_BrandBatchesScreenState(); }
