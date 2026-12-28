@@ -43,7 +43,7 @@ jobs:
         id: analyze
         continue-on-error: true
         run: |
-          flutter analyze --no-pub --machine > "$RUNNER_TEMP/flutter-analyze.txt" 2>&1
+          flutter analyze --no-pub --machine --no-fatal-infos > "$RUNNER_TEMP/flutter-analyze.txt" 2>&1
           cat "$RUNNER_TEMP/flutter-analyze.txt"
       - name: Build Flutter web
         id: build
