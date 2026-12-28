@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers.dart';
@@ -21,6 +22,8 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
   String? _retailerId;
   String _fulfilment = 'delivery';
   String _paymentStatus = '';
+  String? _paymentUrl;
+  String _paymentMode = 'mock';
   String? _orderId;
   String? _error;
   bool _loading = true;
@@ -53,6 +56,10 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
       final stores = await api.get('/customer/retailers');
       final cart = await api.get('/customer/cart');
       final orders = await api.get('/customer/orders');
+      Map<String, dynamic>? currentOrder;
+      if (_orderId != null) {
+        currentOrder = await api.get('/customer/orders/$_orderId');
+      }
       final retailers = _rows(stores['items']);
       final cartItems = _rows(cart['items']);
       final selected = _retailerId ?? cart['retailer_id']?.toString();
@@ -67,6 +74,9 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
         _retailers = retailers;
         _cart = cartItems;
         _orders = _rows(orders['items']);
+        if (currentOrder != null) {
+          _paymentStatus = currentOrder['payment_status']?.toString() ?? _paymentStatus;
+        }
         _retailerId = selected;
         _products = products;
       });
@@ -160,6 +170,8 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
         setState(() {
           _orderId = id;
           _paymentStatus = payment['status']?.toString() ?? 'pending';
+          _paymentUrl = result['payment_url']?.toString();
+          _paymentMode = result['mode']?.toString() ?? 'mock';
           _cart = [];
         });
       }
@@ -169,6 +181,13 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _openPayment() async {
+    final value = _paymentUrl;
+    if (value == null || value.isEmpty) return;
+    final ok = await launchUrl(Uri.parse(value), mode: LaunchMode.externalApplication);
+    if (!ok && mounted) setState(() => _error = 'Could not open the secure payment page.');
   }
 
   Future<void> _mockPayment(String outcome) async {
@@ -381,7 +400,20 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
                       const SizedBox(height: 4),
                       SelectableText(_orderId!),
                       Text('Payment status: $_paymentStatus'),
-                      if (_paymentStatus == 'pending') ...[
+                      if (_paymentStatus == 'pending' && _paymentMode == 'live') ...[
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _openPayment,
+                          icon: const Icon(Icons.open_in_new),
+                          label: const Text('Open secure Razorpay checkout'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: _busy ? null : _load,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Refresh payment status'),
+                        ),
+                      ],
+                      if (_paymentStatus == 'pending' && _paymentMode == 'mock') ...[
                         const SizedBox(height: 12),
                         const Text('Mock payment testing is enabled for this environment.'),
                         Wrap(
