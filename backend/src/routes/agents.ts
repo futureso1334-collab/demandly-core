@@ -35,7 +35,7 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post('/agents/stock-advisor', {
-    preHandler: ctx.auth.authenticate,
+    preHandler: ctx.auth.requireRole('admin','brand','retailer'),
     schema: { body: { type: 'object', additionalProperties: false, properties: {
       retailer_id: { type: 'string', format: 'uuid' },
       target_days: { type: 'integer', minimum: 7, maximum: 60 },
@@ -54,7 +54,7 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
   }, async (req) => runRetailerSupport({ ctx, principal: me(req) }, (req.body ?? {}) as any));
 
   app.post('/agents/report', {
-    preHandler: ctx.auth.authenticate,
+    preHandler: ctx.auth.requireRole('admin','brand','retailer'),
     schema: { body: { type: 'object', additionalProperties: false, properties: {
       period: { enum: ['daily', 'weekly'] },
       from: { type: 'string', format: 'date-time' },
