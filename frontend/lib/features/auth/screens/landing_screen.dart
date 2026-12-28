@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/i18n/locale_controller.dart';
 import '../../../core/config/app_config.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/router/redirect.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_icons.dart';
