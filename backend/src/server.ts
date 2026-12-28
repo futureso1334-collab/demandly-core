@@ -15,6 +15,8 @@ ctx.log.info(JSON.stringify({
   cors_origin_count: cfg.corsOrigins.length,
   cors_origins: cfg.corsOrigins,
 }));
+const dbIdentity = await ctx.db.query<{ role: string }>('SELECT current_user AS role');
+ctx.log.info(JSON.stringify({ event: 'database_identity', role: dbIdentity.rows[0]?.role ?? 'unknown' }));
 await app.listen({ host: cfg.host, port: cfg.port });
 
 // Run one scheduler pass at a time. On shutdown, drain the in-flight pass
