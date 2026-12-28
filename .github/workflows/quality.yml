@@ -75,7 +75,16 @@ jobs:
           fetch-depth: 0
       - name: Scan repository history for secrets
         run: |
-          docker run --rm -v "$PWD:/path" -v "$RUNNER_TEMP:/out" zricethezav/gitleaks:latest detect --source=/path --config=/path/.gitleaks.toml --report-format=json --report-path=/out/gitleaks.json --redact --exit-code=0
+          set +e
+          docker run --rm -v "$PWD:/path" -v "$RUNNER_TEMP:/out" zricethezav/gitleaks:latest detect --source=/path --config=/path/.gitleaks.toml --report-format=json --report-path=/out/gitleaks.json --redact --exit-code=0 > "$RUNNER_TEMP/gitleaks.log" 2>&1
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -ne 0 ] && [ ! -f "$RUNNER_TEMP/gitleaks.json" ]; then
+            printf 'Gitleaks execution error (no secret values):\n' > "$RUNNER_TEMP/gitleaks-summary.txt"
+            cat "$RUNNER_TEMP/gitleaks.log" >> "$RUNNER_TEMP/gitleaks-summary.txt"
+            cat "$RUNNER_TEMP/gitleaks-summary.txt"
+            exit "$scan_status"
+          fi
           python3 - <<'PY'
           import json, os, sys
           report = os.path.join(os.environ["RUNNER_TEMP"], "gitleaks.json")
