@@ -99,7 +99,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
     FROM orders o LEFT JOIN order_items i ON i.order_id=o.id
     LEFT JOIN units u ON u.id=i.unit_id LEFT JOIN batches b ON b.id=u.batch_id
     LEFT JOIN products pr ON pr.id=b.product_id
-    WHERE o.retailer_id=$1 AND ($2::timestamptz IS NULL OR (o.created_at,o.id)<($2,$3::uuid))
+    WHERE o.retailer_id=$1 AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')
+       AND ($2::timestamptz IS NULL OR (o.created_at,o.id)<($2,$3::uuid))
     GROUP BY o.id ORDER BY o.created_at DESC,o.id DESC LIMIT $4`,
     [p.retailerId,cur?.t??null,cur?.id??null,q.limit+1]);
   const items=rows.rows.slice(0,q.limit),last=items[items.length-1] as any;
@@ -109,7 +110,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
   const p=me(req),b=req.body as {order_id:string;otp:string},rid=requestId(req.headers);
   return ctx.db.tx(async c=>{
     const own=await c.query<{phone:string}>(`SELECT u.phone FROM orders o JOIN users u ON u.id=o.customer_user_id
-      WHERE o.id=$1 AND o.retailer_id=$2 AND o.status NOT IN ('completed','cancelled')`,[b.order_id,p.retailerId]);
+      WHERE o.id=$1 AND o.retailer_id=$2 AND o.status NOT IN ('completed','cancelled')
+         AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')`,[b.order_id,p.retailerId]);
     if(!own.rows[0])throw new AppError('NOT_FOUND','Order not found or no longer available.');
     const hash=otpHash(ctx.cfg.otpSecret,own.rows[0].phone,b.otp);
     const result=await c.query(`SELECT complete_order_sale($1,$2,$3,$4,$5) AS result`,[rid,b.order_id,hash,null,new Date().toISOString()]);
