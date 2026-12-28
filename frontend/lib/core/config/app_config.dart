@@ -11,14 +11,12 @@ class AppConfig {
 
   static bool get useMock => apiMode != 'real';
 
-  // Role-specific screens are not production-ready. Keep disabled by default;
-  // they may only be enabled in mock/demo builds until each route is verified.
+  // Retained for non-brand role modules which are still being completed.
   static const bool roleSpecificPortalsEnabled = bool.fromEnvironment(
     'FEATURE_ROLE_SPECIFIC_PORTALS',
     defaultValue: false,
   );
-  static bool get brandScreensEnabled =>
-      useMock && roleSpecificPortalsEnabled;
+  static bool get brandScreensEnabled => !useMock;
 
 
   // Safety-gated modules remain hidden unless explicitly enabled at build time.
