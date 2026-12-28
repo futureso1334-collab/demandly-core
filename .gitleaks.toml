@@ -1,0 +1,11 @@
+title = "Demandly secret scanning configuration"
+
+[extend]
+useDefault = true
+
+[[rules.allowlists]]
+description = "False positive: this line instantiates a UUID generator; it is not a credential."
+condition = "AND"
+regexTarget = "line"
+paths = ['''frontend/lib/core/api/idempotency_keys\.dart$''']
+regexes = ['''static const _uuid = Uuid\(\);''']
