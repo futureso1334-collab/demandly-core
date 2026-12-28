@@ -24,6 +24,7 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
   List<Map<String, dynamic>> _approvedPartners = [];
   List<Map<String, dynamic>> _approvedRetailers = [];
   List<Map<String, dynamic>> _riders = [];
+  List<Map<String, dynamic>> _pendingRiders = [];
   List<Map<String, dynamic>> _dispatches = [];
   List<Map<String, dynamic>> _jobs = [];
   List<Map<String, dynamic>> _commissions = [];
@@ -73,7 +74,9 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
           _partners = _rows(results[0]['partners']);
           _approvedRetailers = _rows(results[1]['retailers']);
           _approvedPartners = _rows(results[1]['partners']);
-          _riders = _rows(results[2]['items']);
+          final allRiders = _rows(results[2]['items']);
+          _riders = allRiders.where((r) => r['active'] == true).toList();
+          _pendingRiders = allRiders.where((r) => r['active'] != true).toList();
           _dispatches = _rows(results[3]['items']);
           _selectedRider ??= _riders.isNotEmpty ? _riders.first['user_id']?.toString() : null;
           _selectedPartner ??= _approvedPartners.isNotEmpty ? _approvedPartners.first['id']?.toString() : null;
@@ -146,6 +149,19 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
       await _load();
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.code : 'Commission update failed.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _approveRider(String riderId) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiClientProvider).patch('/admin/riders/$riderId',
+          body: {'active': true});
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.code : 'Rider approval failed.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -366,6 +382,18 @@ class _RoleWorkspaceScreenState extends ConsumerState<RoleWorkspaceScreen> {
         ),
       )),
     const SizedBox(height: 16),
+    const SizedBox(height: 16),
+    Text('Pending rider approvals', style: Theme.of(context).textTheme.titleMedium),
+    if (_pendingRiders.isEmpty) const _EmptyLine('No pending rider approvals'),
+    for (final rider in _pendingRiders)
+      Card(child: ListTile(
+        title: Text(rider['name']?.toString() ?? 'Rider'),
+        subtitle: Text(rider['user_id'].toString()),
+        trailing: TextButton(
+          onPressed: _busy ? null : () => _approveRider(rider['user_id'].toString()),
+          child: const Text('Activate rider'),
+        ),
+      )),
     Text('Order dispatches', style: Theme.of(context).textTheme.titleMedium),
     if (_dispatches.isEmpty) const _EmptyLine('No dispatches waiting for rider assignment'),
     if (_riders.isNotEmpty)
