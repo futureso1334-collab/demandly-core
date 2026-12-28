@@ -96,7 +96,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
   app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found.' } }));
 
   // Backwards-compatible root health check.
-  app.get('/health', async () => { await db.query('SELECT 1'); return { ok: true }; });
+  app.get('/health', async (_req, reply) => { await db.query('SELECT 1'); return reply.type('text/plain; charset=utf-8').send('Okay true'); });
   await app.register(async (api) => {
     // Versioned health check for clients and deployment probes.
     api.get('/health', async () => { await db.query('SELECT 1'); return { ok: true }; });
