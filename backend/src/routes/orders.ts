@@ -378,6 +378,20 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     return reply.code(201).send({ order_id:id, dispatch_id:row.id, status:'created' });
   });
 
+  app.get('/admin/order-dispatches', { preHandler: ctx.auth.requireRole('admin') }, async () => {
+    const r = await ctx.db.query(
+      `SELECT d.id AS dispatch_id,d.order_id,d.status AS dispatch_status,d.created_at,d.assigned_at,
+              d.rider_user_id,ru.name AS rider_name,o.total_paise,o.currency_code,o.delivery_address,
+              rt.id AS retailer_id,rt.shop_name
+         FROM order_dispatches d JOIN orders o ON o.id=d.order_id
+         JOIN retailers rt ON rt.id=d.retailer_id
+         LEFT JOIN users ru ON ru.id=d.rider_user_id
+        WHERE d.status IN ('created','assigned','picked_up')
+        ORDER BY d.created_at DESC LIMIT 200`,
+    );
+    return { items:r.rows };
+  });
+
   // Admin assigns a rider to a retailer-created order dispatch.
   app.post('/admin/order-dispatches/:id/assign', {
     preHandler: ctx.auth.requireRole('admin'),
