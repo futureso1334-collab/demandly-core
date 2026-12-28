@@ -36,12 +36,16 @@ change is intended when switching from test credentials to live credentials.
 
 ### OTP / SMS
 
-The current `SMS_PROVIDER=http` adapter sends a generic JSON request
-`{ "to": phone, "message": text }` with a bearer token to `SMS_HTTP_URL`.
-This is not a native MSG91 adapter or proof that an MSG91 DLT template is
-configured. Verify the gateway's expected payload, authorization format,
-approved template, sender ID, and delivery callback before treating OTP as
-production-verified.
+The backend now includes a native MSG91 OTP adapter. Configure
+`SMS_PROVIDER=msg91`, `MSG91_AUTH_KEY`, and `MSG91_OTP_TEMPLATE_ID`.
+The adapter calls MSG91 SendOTP and Verify OTP endpoints; the application
+continues to enforce its database-backed per-phone attempt limits and single-use
+OTP state as an additional check. The MSG91 OTP template must be approved and
+mapped to the correct Indian DLT template and sender ID in the MSG91 console;
+the sender/DLT mapping is attached to the MSG91 template, not passed as an
+arbitrary request field. Do not switch production until the configured template
+has been tested against a real handset. The old generic HTTP adapter remains
+only as a migration fallback; it does not provide provider-side OTP verification.
 
 ### Scheduled report email
 
@@ -71,11 +75,12 @@ only after reviewing the migration history and taking a backup. Do not run
 `load_database.sh`, `database/run_all.sh`, or the initial schema against an
 already-populated production database without a reviewed migration plan.
 
-Migration `020_retailer_support_tickets.sql` creates
-`retailer_support_tickets`. Confirm it is applied and test it with the
-application database role before enabling the support ticket UI. The repository
-contains migrations through 020, but repository presence alone does not prove
-that Supabase has applied them.
+Migration 020 is present and the connected `demandly-api.` Supabase project
+contains `retailer_support_tickets` with RLS enabled. A live insert/select
+verification was performed and the temporary verification row was removed.
+The applied schema uses `description` and `priority`; backend support routes
+map `description AS message` to the API contract. The migration file must remain
+in sync with that schema for new environments.
 
 ## Current release verification boundary
 
