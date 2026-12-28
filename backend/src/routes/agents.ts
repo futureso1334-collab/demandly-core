@@ -6,6 +6,10 @@ import { runSalesInsights } from '../agents/sales-insights.js';
 import { runStockAdvisor } from '../agents/stock-advisor.js';
 import { runRetailerSupport } from '../agents/retailer-support.js';
 import { buildReport } from '../agents/report-agent.js';
+import { createReportEmailProvider, normalizeReportEmails } from '../adapters/report-email.js';
+import { AppError } from '../errors.js';
+import { audit } from '../audit.js';
+import { requestId } from '../util.js';
 
 const periodProps = {
   from: { type: 'string', format: 'date-time' },
@@ -59,6 +63,52 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
   }, async (req) => {
     const p = me(req); assertAgentRole(p, ['admin', 'brand', 'retailer']);
     return buildReport({ ctx, principal: p }, (req.body ?? {}) as any);
+  });
+
+  app.post('/admin/reports/test-email', {
+    preHandler: ctx.auth.requireRole('admin'),
+    schema: { body: { type: 'object', required: ['to'], additionalProperties: false,
+      properties: {
+        to: { type: 'string', format: 'email', maxLength: 254 },
+        period: { enum: ['daily','weekly'] },
+      } } },
+  }, async (req) => {
+    const principal = me(req);
+    const body = req.body as { to: string; period?: 'daily'|'weekly' };
+    const recipients = normalizeReportEmails([body.to]);
+    if (recipients.length !== 1) throw new AppError('BAD_REQUEST','A valid email address is required.');
+    const provider = createReportEmailProvider({
+      provider: ctx.cfg.reportEmailProvider,
+      resendApiKey: ctx.cfg.resendApiKey,
+      resendFrom: ctx.cfg.reportFromEmail,
+      resendReplyTo: ctx.cfg.reportReplyTo || undefined,
+    });
+    if (!provider) throw new AppError('NOT_CONFIGURED','Resend report email is not configured.',503);
+    const report = await buildReport({ ctx, principal }, { period: body.period ?? 'daily' });
+    const delivery = await provider.send({
+      to: recipients[0],
+      subject: 'Demandly report delivery verification',
+      text: [
+        'Demandly report delivery verification',
+        `Period: ${report.report_period}`,
+        `Generated: ${report.generated_at}`,
+        `Data available: ${report.has_data ? 'yes' : 'no'}`,
+        '',
+        report.answer,
+      ].join('\\n'),
+    }, `demandly-admin-report-test-${requestId(req.headers)}`);
+    await audit(ctx.db, principal.userId, 'report.email.test.sent', 'report', delivery.providerId, {
+      provider: provider.name,
+      recipient_domain: recipients[0].split('@')[1],
+      has_data: report.has_data,
+    });
+    return {
+      status: 'sent',
+      provider: provider.name,
+      provider_id: delivery.providerId,
+      recipient_domain: recipients[0].split('@')[1],
+      report_has_data: report.has_data,
+    };
   });
 
 }
