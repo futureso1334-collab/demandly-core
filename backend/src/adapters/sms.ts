@@ -68,6 +68,8 @@ export class Msg91Otp implements SmsAdapter {
       this.log('[msg91] OTP send rejected by provider');
       throw new AppError('INTERNAL', 'Could not send the OTP.', 502);
     }
+    const requestId = typeof payload.request_id === 'string' ? payload.request_id : 'accepted';
+    this.log(`[msg91] OTP accepted by provider; request_id=${requestId}`);
   }
 
   async verify(phone: string, otp: string) {
@@ -75,7 +77,9 @@ export class Msg91Otp implements SmsAdapter {
     const url = new URL(`${this.baseUrl}/otp/verify`);
     url.search = new URLSearchParams({ mobile: this.mobile(phone), otp }).toString();
     const payload = await this.request(url, { method: 'GET' });
-    return payload.type === 'success';
+    const verified = payload.type === 'success';
+    this.log(`[msg91] OTP verification ${verified ? 'accepted' : 'rejected'} by provider`);
+    return verified;
   }
 }
 
