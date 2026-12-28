@@ -127,7 +127,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
         `INSERT INTO users (phone, name, role, language) VALUES ($1,$2,$3,$4) RETURNING ${USER_COLS}`,
         [phone, b.name.trim(), b.role, b.language]);
       const user = ins.rows[0];
-      let profile: Record<string, unknown>;
+      let profile: Record<string, unknown> | null;
       if (b.role === 'brand') {
         const r = await c.query(
           `INSERT INTO brands (user_id, name, gstin, fssai_no) VALUES ($1,$2,$3,$4) RETURNING id, name, gstin, fssai_no, status`,
