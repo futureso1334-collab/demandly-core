@@ -9,7 +9,6 @@ import 'api/http_transport.dart';
 import 'api/mock_transport.dart';
 import 'api/token_store.dart';
 import 'config/app_config.dart';
-import 'i18n/app_strings.dart';
 import '../features/auth/data/auth_repository.dart';
 
 /// Overridden in main() after async start-up work.
