@@ -147,7 +147,9 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
         JOIN orders o ON o.id=p.order_id WHERE p.request_id=$1 AND o.customer_user_id=$2`, [rid, customerId],
     );
     if (prior.rows[0]) return reply.code(prior.rows[0].status === 'initializing' || prior.rows[0].status === 'creating' ? 202 : 200).send({ order_id: prior.rows[0].order_id,
-      total_paise: prior.rows[0].amount_paise, payment: prior.rows[0], mode: ctx.cfg.razorpayMode, idempotent: true });
+      total_paise: prior.rows[0].amount_paise, payment: prior.rows[0],
+      payment_url: prior.rows[0].status === 'pending' ? ctx.gateway.paymentUrl(prior.rows[0].id) : null,
+      mode: ctx.cfg.razorpayMode, idempotent: true });
     const b = req.body as { fulfilment: 'pickup'|'delivery'; delivery_address?: string };
     if (b.fulfilment === 'delivery' && !b.delivery_address?.trim()) {
       throw new AppError('BAD_REQUEST', 'delivery_address is required for delivery.');
@@ -205,13 +207,14 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       return { claimed: true, status: 'creating' };
     });
     if (!claim.claimed) {
-      const current = await ctx.db.query<{ order_id: string; amount_paise: number; provider_order_id: string | null; status: string }>(
-        `SELECT order_id,amount_paise,CASE WHEN status IN ('initializing','creating') THEN NULL ELSE provider_order_id END AS provider_order_id,status
+      const current = await ctx.db.query<{ id: string; order_id: string; amount_paise: number; provider_order_id: string | null; status: string }>(
+        `SELECT id,order_id,amount_paise,CASE WHEN status IN ('initializing','creating') THEN NULL ELSE provider_order_id END AS provider_order_id,status
            FROM order_payments WHERE request_id=$1`, [rid],
       );
       return reply.code(claim.status === 'creating' || claim.status === 'initializing' ? 202 : 200).send({
         order_id: current.rows[0].order_id, total_paise: current.rows[0].amount_paise,
-        payment: current.rows[0], mode: ctx.cfg.razorpayMode, idempotent: true,
+        payment: current.rows[0], payment_url: current.rows[0].status === 'pending' ? ctx.gateway.paymentUrl(current.rows[0].id) : null,
+        mode: ctx.cfg.razorpayMode, idempotent: true,
       });
     }
 
