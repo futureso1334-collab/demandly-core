@@ -1,42 +1,88 @@
 # Demandly
 
-Demandly contains a Flutter frontend, a TypeScript/Fastify API, and PostgreSQL migrations.
+Demandly is a Flutter web/mobile client backed by a TypeScript/Fastify API and Supabase PostgreSQL.
 
-## Start the backend (existing configured environment)
+## Live deployment
 
-The launcher uses `./backend.env` when present, otherwise it uses the existing private `~/demandly/backend.env` file. It loads secrets without printing them, installs locked dependencies if needed, builds the backend, and starts the API after the database health check succeeds.
+- Web client: https://demandly-core.vercel.app
+- API: https://demandly-core.onrender.com
+- Health checks: `/health` and `/api/v1/health` (both query PostgreSQL)
 
-From the project directory run:
+The Flutter web production build must use `API_MODE=real` and
+`API_BASE_URL=https://demandly-core.onrender.com/api/v1`. Keep real-mode builds
+separate from local mock/test builds.
 
-```bash
-./run_backend.sh
-```
+## Backend environment
 
-`OPENAI_API_KEY` is required for the four real AI agents. Set it in the private backend environment file; do not put it in source control or a release ZIP. The configured default model is `gpt-4o-mini`; override with `OPENAI_MODEL` if desired.
+Required runtime settings include `DATABASE_URL` (use the Supabase IPv4 pooler
+host for Render), `JWT_SECRET`, `OTP_SECRET`, `OPENAI_API_KEY`,
+`SMS_PROVIDER`, `SMS_HTTP_URL`, `SMS_HTTP_TOKEN`, and
+`WEBHOOK_ENCRYPTION_KEY`. Keep credentials in Render's environment settings,
+never in Git.
+
+### Razorpay
+
+The backend accepts `RAZORPAY_MODE=mock` or `RAZORPAY_MODE=live`.
+Mock mode is for non-production testing only; production config deliberately
+rejects mock payments. To enable live Razorpay later, set:
+
+- `RAZORPAY_MODE=live`
+- `RAZORPAY_KEY_ID`
+- `RAZORPAY_KEY_SECRET`
+- `RAZORPAY_WEBHOOK_SECRET`
+
+Use Razorpay test credentials before enabling live transactions. No source-code
+change is intended when switching from test credentials to live credentials.
+
+### OTP / SMS
+
+The current `SMS_PROVIDER=http` adapter sends a generic JSON request
+`{ "to": phone, "message": text }` with a bearer token to `SMS_HTTP_URL`.
+This is not a native MSG91 adapter or proof that an MSG91 DLT template is
+configured. Verify the gateway's expected payload, authorization format,
+approved template, sender ID, and delivery callback before treating OTP as
+production-verified.
+
+### Scheduled report email
+
+Scheduled tenant reports use Resend. Set `REPORT_EMAIL_PROVIDER=resend`,
+`RESEND_API_KEY`, and `REPORT_FROM_EMAIL`; optionally set
+`REPORT_REPLY_TO`. If these are absent, the worker records
+`NOT_CONFIGURED` and does not claim that an email was sent. A successful
+provider test send is still required after configuration.
 
 ## AI agents
 
-The Flutter UI exposes the Agent Center from the admin and brand workspaces and from the retailer More tools. It first loads the role-authorized agent list from `GET /api/v1/agents`, then invokes the matching authenticated POST endpoint. It displays the returned analysis and database evidence; it does not substitute local demo responses.
+The backend provides authenticated endpoints under `/api/v1`:
 
-Authenticated API endpoints (under `/api/v1`):
+- `POST /agents/sales-insights`
+- `POST /agents/stock-advisor`
+- `POST /agents/retailer-support`
+- `POST /agents/report`
 
-- `POST /agents/sales-insights` — reads sales, product, retailer, and reversal records for the caller's authorized scope.
-- `POST /agents/stock-advisor` — reads active products, batches, units, sales velocity, and expiry data; calculates stock cover and reorder quantities.
-- `POST /agents/retailer-support` — reads only the authenticated retailer's orders and settlement records.
-- `POST /agents/report` — combines sales and stock evidence into a report.
+Agent responses are grounded in database records and OpenAI analysis. An empty
+dataset is reported as empty rather than replaced with fabricated business
+metrics.
 
-The backend queries PostgreSQL first, then sends the resulting evidence to OpenAI for analysis. There is no mock AI response or synthetic business data fallback. If there are no records, the endpoint explicitly reports no data; if OpenAI is unavailable, it returns an upstream error instead of fabricated analysis.
+## Database migrations
 
-## Scheduled tenant report SMS
+Migrations are manual and must be applied to the existing Supabase database
+only after reviewing the migration history and taking a backup. Do not run
+`load_database.sh`, `database/run_all.sh`, or the initial schema against an
+already-populated production database without a reviewed migration plan.
 
-V1 delivery is SMS-only. Configure `REPORT_SMS_PROVIDER=msg91` plus `MSG91_AUTH_KEY`, `MSG91_TEMPLATE_ID`, and `MSG91_SENDER_ID`, or use Twilio with `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM`. Missing credentials produce `NOT_CONFIGURED`; the report worker never pretends a message was sent. MSG91 requires an approved DLT Flow template with a `VAR1` variable. Delivery provider requests have a 10-second timeout and retry at most five times. WhatsApp is not enabled in v1.
+Migration `020_retailer_support_tickets.sql` creates
+`retailer_support_tickets`. Confirm it is applied and test it with the
+application database role before enabling the support ticket UI. The repository
+contains migrations through 020, but repository presence alone does not prove
+that Supabase has applied them.
 
-Recipient phones come from `public.users.phone` and are sent only when they match a confirmed, non-deleted `auth.users` phone. The inspected schema has no `retailers.phone` column; retailer recipients use `retailers.user_id` to reach `public.users.phone`.
+## Current release verification boundary
 
-## Database safety
-
-Do not run `load_database.sh` or `database/migrate.sh` against an existing database without a verified backup and a migration-history/schema review. The initial schema file creates core types and tables and is not a safe rerun against an already-populated database. Migration `016_agent_report_deliveries.sql` creates the durable report queue. Migration `017_tenant_report_sms.sql` adds tenant-scoped SMS recipients and restricted verified-phone lookup functions; review and apply it separately after a backup. Neither migration is auto-applied by the launcher.
-
-## Release validation status
-
-The source archive is structurally valid. The AI integration is source-integrated, but this release has not been validated against the user's live Supabase database or OpenAI account. Do not interpret a successful API process health check as proof that all business queries, SMS delivery, or Flutter workflows have passed end-to-end testing.
+The latest GitHub `main` commit has a successful Vercel production build and
+the Render service is live. This is deployment/health evidence, not a complete
+business acceptance test. The six-role workflows, real MSG91 OTP delivery,
+Resend report delivery, production Razorpay payments/refunds, full settlement
+and rider lifecycle, and all database migrations still require live integration
+verification. Do not describe the marketplace as fully production-ready until
+those tests pass.
