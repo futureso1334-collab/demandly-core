@@ -4,7 +4,7 @@ import { runScheduledJobs } from './outbox.js';
 
 const cfg = loadConfig();
 const { app, ctx } = await buildApp({ cfg });
-ctx.log.info({
+ctx.log.info(JSON.stringify({
   event: 'runtime_integrations',
   sms_provider: cfg.smsProvider,
   msg91_configured: Boolean(cfg.msg91AuthKey && cfg.msg91OtpTemplateId),
@@ -13,7 +13,7 @@ ctx.log.info({
   razorpay_mode: cfg.razorpayMode,
   mock_payments_enabled: cfg.allowMockPayments,
   cors_origin_count: cfg.corsOrigins.length,
-});
+}));
 await app.listen({ host: cfg.host, port: cfg.port });
 
 // Run one scheduler pass at a time. On shutdown, drain the in-flight pass
