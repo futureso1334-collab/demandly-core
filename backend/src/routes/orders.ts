@@ -362,10 +362,9 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       );
       const o = order.rows[0];
       if (!o) throw new AppError('NOT_FOUND', 'Paid order not found.');
-      if (o.fulfilment !== 'delivery' || o.status !== 'placed' || o.status === 'cancelled' || o.status === 'completed') {
+      if (o.fulfilment !== 'delivery' || o.status !== 'placed') {
         throw new AppError('CONFLICT', 'Only paid delivery orders can be dispatched.', 409);
       }
-      if (o.status !== 'placed') throw new AppError('CONFLICT', 'Order is not awaiting dispatch.', 409);
       if (order.rows[0].status !== 'ready') throw new AppError('CONFLICT', 'Order must be marked ready before dispatch.', 409);
       const dispatch = await c.query<{ id: string }>(
         `INSERT INTO order_dispatches(order_id,retailer_id,created_by)
