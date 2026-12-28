@@ -235,9 +235,13 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       ctx.log.error({ event: 'customer_checkout_setup_failed', order_id: placed.order_id, reason: String(error) });
       throw new AppError('INTERNAL', 'Checkout could not be initialized. Please retry.', 502);
     }
+    const paymentRow = await ctx.db.query<{ id: string }>(
+      'SELECT id FROM order_payments WHERE request_id=$1 AND status=\'pending\'', [rid],
+    );
     return reply.code(201).send({
       ...placed,
       payment: { provider: 'razorpay', provider_order_id: providerOrder.order_id, amount_paise: placed.total_paise, currency_code: ctx.cfg.defaultCurrency, status: 'pending' },
+      payment_url: paymentRow.rows[0] ? ctx.gateway.paymentUrl(paymentRow.rows[0].id) : null,
       mode: ctx.cfg.razorpayMode,
       delivery_otp_sent: true,
     });
