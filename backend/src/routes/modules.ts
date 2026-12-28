@@ -119,7 +119,7 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
  // Retailer support tickets are persisted and scoped to the authenticated shop.
  app.get('/support/tickets',{preHandler:ctx.auth.requireRole('retailer'),schema:{querystring:listQuery}},async req=>{
   const p=me(req),q=req.query as {cursor?:string;limit:number},cur=decodeCursor<{t:string;id:string}>(q.cursor);
-  const rows=await ctx.db.query(`SELECT id,subject,message,status,created_at,updated_at FROM retailer_support_tickets
+  const rows=await ctx.db.query(`SELECT id,subject,description AS message,status,created_at,updated_at FROM retailer_support_tickets
     WHERE retailer_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2,$3::uuid))
     ORDER BY created_at DESC,id DESC LIMIT $4`,[p.retailerId,cur?.t??null,cur?.id??null,q.limit+1]);
   const items=rows.rows.slice(0,q.limit),last=items[items.length-1] as any;
@@ -127,8 +127,8 @@ export async function moduleRoutes(app:FastifyInstance,ctx:Ctx){
  });
  app.post('/support/tickets',{preHandler:ctx.auth.requireRole('retailer'),schema:{body:{type:'object',required:['subject','message'],additionalProperties:false,properties:{subject:{type:'string',minLength:3,maxLength:160},message:{type:'string',minLength:1,maxLength:5000}}}}},async(req,rep)=>{
   const p=me(req),b=req.body as {subject:string;message:string};
-  const row=await ctx.db.query(`INSERT INTO retailer_support_tickets(retailer_id,created_by,subject,message)
-    VALUES($1,$2,$3,$4) RETURNING id,subject,message,status,created_at,updated_at`,[p.retailerId,p.userId,b.subject.trim(),b.message.trim()]);
+  const row=await ctx.db.query(`INSERT INTO retailer_support_tickets(retailer_id,created_by,subject,description)
+    VALUES($1,$2,$3,$4) RETURNING id,subject,description AS message,status,created_at,updated_at`,[p.retailerId,p.userId,b.subject.trim(),b.message.trim()]);
   return rep.code(201).send(row.rows[0]);
  });
  // Activity notifications are derived from persisted retailer events (never demo data).
