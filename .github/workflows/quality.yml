@@ -43,12 +43,13 @@ jobs:
         id: analyze
         continue-on-error: true
         run: |
-          flutter analyze --no-pub --format=machine > "$RUNNER_TEMP/flutter-analyze.txt" 2>&1
+          flutter analyze --no-pub --machine > "$RUNNER_TEMP/flutter-analyze.txt" 2>&1
           cat "$RUNNER_TEMP/flutter-analyze.txt"
       - name: Build Flutter web
         id: build
         continue-on-error: true
         run: |
+          set -o pipefail
           flutter build web --release --dart-define=API_MODE=real --dart-define=API_BASE_URL=https://demandly-core.onrender.com/api/v1 --no-wasm-dry-run 2>&1 | tee "$RUNNER_TEMP/flutter-build.txt"
       - name: Upload Flutter diagnostics
         if: always()
