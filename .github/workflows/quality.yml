@@ -50,4 +50,26 @@ jobs:
           fetch-depth: 0
       - name: Scan repository history for secrets
         run: |
-          docker run --rm -v "$PWD:/path" zricethezav/gitleaks:latest detect --source=/path --redact --exit-code=1
+          docker run --rm -v "$PWD:/path" -v "$RUNNER_TEMP:/out" zricethezav/gitleaks:latest detect --source=/path --report-format=json --report-path=/out/gitleaks.json --redact --exit-code=0
+          python3 - <<'PY'
+          import json, os, sys
+          report = os.path.join(os.environ["RUNNER_TEMP"], "gitleaks.json")
+          findings = json.load(open(report, encoding="utf-8")) if os.path.exists(report) else []
+          lines = [f"Findings: {len(findings)}"]
+          for item in findings:
+              lines.append("\t".join([str(item.get("RuleID", "unknown")), f'{item.get("File", "unknown")}:{item.get("StartLine", "?")}', f'commit={item.get("Commit", "working-tree")}', str(item.get("Description", ""))]))
+          summary = "\n".join(lines) + "\n"
+          open(os.path.join(os.environ["RUNNER_TEMP"], "gitleaks-summary.txt"), "w", encoding="utf-8").write(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              out.write("### Gitleaks secret scan\n\n```text\n" + summary + "```\n")
+          print(summary)
+          if findings:
+              sys.exit(1)
+          PY
+      - name: Upload redacted scan summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-redacted-summary
+          path: ${{ runner.temp }}/gitleaks-summary.txt
+          if-no-files-found: ignore
