@@ -13,6 +13,10 @@ const USER_COLS = 'id, phone, name, role, language, country_code, created_at';
 
 /** The app decides what to show from user.status. Only brands and retailers need approval. */
 export async function withStatus<T extends { id: string; role: string }>(c: Pick<Queryable, 'query'>, user: T) {
+  if (user.role === 'rider') {
+    const r = await c.query<{ active: boolean }>('SELECT active FROM riders WHERE user_id=$1',[user.id]);
+    return { ...user, status: r.rows[0]?.active ? 'approved' : 'pending' };
+  }
   if (!['brand','retailer','partner'].includes(user.role)) return { ...user, status: 'approved' };
   const table = user.role === 'brand' ? 'brands' : user.role === 'retailer' ? 'retailers' : 'partners';
   const r = await c.query<{ status: string }>(`SELECT status FROM ${table} WHERE user_id = $1`, [user.id]);
@@ -151,7 +155,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
         profile = r.rows[0];
       } else if (b.role === 'rider') {
         const r = await c.query(
-          `INSERT INTO riders(user_id) VALUES($1) RETURNING user_id,hub_id,active`, [user.id],
+          `INSERT INTO riders(user_id,active) VALUES($1,false) RETURNING user_id,hub_id,active`, [user.id],
         );
         profile = r.rows[0];
       } else {
@@ -162,7 +166,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       if ((e as { code?: string }).code === '23505') throw new AppError('BAD_REQUEST', 'This phone number is already registered. Log in instead.', 409);
       throw e;
     });
-    return reply.code(201).send({ ...out.tokens, user: { ...out.user, status: (out.profile as { status?: string } | null)?.status ?? 'approved' }, profile: out.profile });
+    return reply.code(201).send({ ...out.tokens, user: { ...out.user, status: (out.profile as { status?: string } | null)?.status ?? (b.role === 'rider' ? 'pending' : 'approved') }, profile: out.profile });
   });
 }
 
