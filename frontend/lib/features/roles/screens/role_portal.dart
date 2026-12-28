@@ -173,7 +173,6 @@ class _RoleFeatureScreenState extends ConsumerState<RoleFeatureScreen> {
   bool _offline=false;
   @override void initState(){super.initState();_load();}
   @override void dispose(){_input.dispose();super.dispose();}
-  bool get _usesList => widget.module.path != '/brand/dashboard' && widget.module.path != '/home';
   Future<void> _load({bool more=false}) async {
     if(more && (_cursor==null || _cursor!.isEmpty)) return;
     if(['passport','authenticity'].contains(widget.module.id) && _input.text.trim().isEmpty){setState(()=>_loading=false);return;}
