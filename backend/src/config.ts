@@ -71,7 +71,7 @@ export function loadConfig(env: Env = process.env): Config {
 
   // OTP SMS configuration remains unchanged.
   if (prod && !env.SMS_PROVIDER) {
-    throw new Error('Production requires explicit SMS_PROVIDER=http and real SMS gateway credentials');
+    throw new Error('Production requires an explicit SMS_PROVIDER and real gateway credentials');
   }
   const smsProvider = (env.SMS_PROVIDER ?? 'mock') as Config['smsProvider'];
   if (!['mock', 'http', 'msg91'].includes(smsProvider)) {
