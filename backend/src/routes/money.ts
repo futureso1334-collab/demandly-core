@@ -70,39 +70,48 @@ export async function moneyRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.post('/settlements', {
-    preHandler: ctx.auth.requireRole('retailer'),
+    preHandler: ctx.auth.requireRole('retailer','brand'),
     schema: { body: { type: 'object', required: ['amount_paise'], additionalProperties: false, properties: { amount_paise: { type: 'integer', minimum: 1, maximum: 100_000_000_00 } } } },
   }, async (req, reply) => {
     const reqId = requestId(req.headers);
-    const rid = me(req).retailerId!;
+    const principal = me(req);
+    const party = principal.role;
+    const partyId = party === 'brand' ? principal.brandId! : principal.retailerId!;
     const { amount_paise } = req.body as { amount_paise: number };
 
-    // Step 1: create the settlement in the database (idempotent per request id).
+    // create_settlement serializes the tenant wallet, checks the available balance,
+    // and persists the request idempotently for both brands and retailers.
     const sid = await ctx.db.tx(async (c) => {
-      await c.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [`settle:${rid}`]);
-      const seen = await c.query('SELECT 1 FROM operations WHERE request_id = $1', [reqId]);
-      if (!seen.rows[0]) {
-        // Pending settlements do not reduce what is owed (the database does not guard this: see DB_CHANGES.md).
-        // Do not let a shop open payments that together exceed the debt. Payments abandoned for over an hour stop counting.
-        const pend = await c.query<{ v: number }>(`SELECT coalesce(sum(amount_paise),0)::bigint AS v FROM settlements WHERE party='retailer' AND party_id=$1 AND status='pending' AND currency_code=$2 AND created_at > now() - interval '1 hour'`, [rid, cur]);
-        const owed = await c.query<{ v: number }>(`SELECT greatest(-coalesce(sum(amount_paise),0),0)::bigint AS v FROM wallet_entries WHERE party='retailer' AND party_id=$1 AND currency_code=$2`, [rid, cur]);
-        if (amount_paise + pend.rows[0].v > owed.rows[0].v) throw new AppError('BAD_AMOUNT', 'This amount, with your open payments, is more than you owe.');
-      }
-      const r = await c.query<{ r: { settlement_id: string } }>('SELECT create_settlement($1,$2,$3,$4,$5) AS r', [reqId, 'retailer', rid, amount_paise, cur]);
+      const r = await c.query<{ r: { settlement_id: string } }>(
+        'SELECT create_settlement($1,$2::party_type,$3,$4,$5) AS r',
+        [reqId, party, partyId, amount_paise, cur],
+      );
       return r.rows[0].r.settlement_id;
     });
 
-    // Step 2: create the gateway order once and store its id in gateway_ref (a retry reuses it).
-    const row = await ctx.db.query<{ status: string; gateway_ref: string | null; amount_paise: number }>('SELECT status, gateway_ref, amount_paise FROM settlements WHERE id = $1', [sid]);
+    const row = await ctx.db.query<{ status: string; gateway_ref: string | null; amount_paise: number }>(
+      'SELECT status,gateway_ref,amount_paise FROM settlements WHERE id=$1', [sid],
+    );
     let ref = row.rows[0].gateway_ref;
     if (!ref && row.rows[0].status === 'pending') {
-      const order = await ctx.gateway.createOrder({ amount_paise: row.rows[0].amount_paise, currency: cur, receipt: sid });
+      const order = await ctx.gateway.createOrder({
+        amount_paise: row.rows[0].amount_paise, currency: cur, receipt: sid,
+      });
       const upd = await ctx.db.query<{ gateway_ref: string }>(
-        `UPDATE settlements SET gateway_ref = $2 WHERE id = $1 AND gateway_ref IS NULL RETURNING gateway_ref`, [sid, order.order_id]);
-      ref = upd.rows[0]?.gateway_ref ?? (await ctx.db.query<{ gateway_ref: string }>('SELECT gateway_ref FROM settlements WHERE id = $1', [sid])).rows[0].gateway_ref;
+        'UPDATE settlements SET gateway_ref=$2 WHERE id=$1 AND gateway_ref IS NULL RETURNING gateway_ref',
+        [sid, order.order_id],
+      );
+      ref = upd.rows[0]?.gateway_ref ??
+        (await ctx.db.query<{ gateway_ref: string }>('SELECT gateway_ref FROM settlements WHERE id=$1', [sid])).rows[0].gateway_ref;
     }
-    const settlement = (await ctx.db.query(`SELECT ${SETTLEMENT_COLS} FROM settlements WHERE id = $1`, [sid])).rows[0];
-    return reply.code(201).send({ settlement, payment_url: settlement.status === 'pending' ? ctx.gateway.paymentUrl(sid) : null });
+    const settlement = (await ctx.db.query(
+      `SELECT ${SETTLEMENT_COLS} FROM settlements WHERE id=$1`, [sid],
+    )).rows[0];
+    return reply.code(201).send({
+      settlement,
+      payment_url: settlement.status === 'pending' ? ctx.gateway.paymentUrl(sid) : null,
+      mode: ctx.cfg.razorpayMode,
+    });
   });
 }
 
