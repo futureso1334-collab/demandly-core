@@ -10,6 +10,15 @@ const idParams = { type: 'object', required: ['id'], properties: { id: { type: '
 export async function adminRoutes(app: FastifyInstance, ctx: Ctx) {
   const admin = ctx.auth.requireRole('admin');
 
+  app.get('/admin/riders', { preHandler: admin }, async () => {
+    const r = await ctx.db.query(
+      `SELECT rd.user_id,u.name,rd.hub_id,rd.active
+         FROM riders rd JOIN users u ON u.id=rd.user_id
+        WHERE rd.active=true AND u.status='active' ORDER BY u.name LIMIT 200`,
+    );
+    return { items:r.rows };
+  });
+
   app.get('/admin/approvals', {
     preHandler: admin,
     schema: { querystring: { type: 'object', additionalProperties: false, properties: { status: { enum: ['pending', 'approved', 'suspended'], default: 'pending' } } } },
