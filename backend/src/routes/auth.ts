@@ -52,7 +52,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const { phone } = req.body as { phone: string };
     const code = ctx.cfg.devFixedOtp ?? newOtpCode();
     await ctx.db.tx((c) => c.query('SELECT create_otp($1, $2)', [phone, otpHash(ctx.cfg.otpSecret, phone, code)]));
-    await ctx.sms.send(phone, `Your Demandly code is ${code}. It expires in 5 minutes.`);
+    await ctx.sms.send(phone, code);
     return { ok: true };
   });
 
@@ -64,6 +64,9 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     // verify_otp returns false (and counts the attempt) instead of raising, so commit either way.
     const ok = await ctx.db.tx(async (c) => (await c.query<{ v: boolean }>('SELECT verify_otp($1,$2) AS v', [phone, otpHash(ctx.cfg.otpSecret, phone, otp)])).rows[0].v);
     if (!ok) throw new AppError('INVALID_OTP', 'The code is wrong or has expired.');
+    // The database check preserves per-phone attempt limits and single-use state;
+    // native MSG91 verification independently confirms provider-issued OTPs.
+    if (!(await ctx.sms.verify(phone, otp))) throw new AppError('INVALID_OTP', 'The code is wrong or has expired.');
     const u = await ctx.db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE phone = $1`, [phone]);
     if (!u.rows[0]) {
       return { token: null, user: null, signup_token: signJwt({ sub: phone, typ: 'signup' }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
