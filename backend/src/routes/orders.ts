@@ -14,7 +14,7 @@ const itemSchema = {
     properties: { product_id: uuid, quantity: { type: 'integer', minimum: 1, maximum: 50 } } },
 } as const;
 
-type CartItem = { product_id: string; quantity: number };
+type CartItem = { product_id: string; qty: number };
 type OrderResult = { order_id: string; total_paise: number };
 
 async function addEvent(
@@ -137,11 +137,11 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
   }, async (req, reply) => {
     const customerId = me(req).userId;
     const rid = requestId(req.headers);
-    const prior = await ctx.db.query<{ id: string; order_id: string; provider_order_id: string; amount_paise: number; status: string }>(
-      `SELECT p.id,p.order_id,p.provider_order_id,p.amount_paise,p.status FROM order_payments p
+    const prior = await ctx.db.query<{ id: string; order_id: string; provider_order_id: string | null; amount_paise: number; status: string }>(
+      `SELECT p.id,p.order_id,CASE WHEN p.status IN ('initializing','creating') THEN NULL ELSE p.provider_order_id END AS provider_order_id,p.amount_paise,p.status FROM order_payments p
         JOIN orders o ON o.id=p.order_id WHERE p.request_id=$1 AND o.customer_user_id=$2`, [rid, customerId],
     );
-    if (prior.rows[0]) return reply.code(200).send({ order_id: prior.rows[0].order_id,
+    if (prior.rows[0]) return reply.code(prior.rows[0].status === 'initializing' || prior.rows[0].status === 'creating' ? 202 : 200).send({ order_id: prior.rows[0].order_id,
       total_paise: prior.rows[0].amount_paise, payment: prior.rows[0], mode: ctx.cfg.razorpayMode, idempotent: true });
     const b = req.body as { fulfilment: 'pickup'|'delivery'; delivery_address?: string };
     if (b.fulfilment === 'delivery' && !b.delivery_address?.trim()) {
@@ -173,19 +173,41 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       );
       await c.query(
         `INSERT INTO order_fulfillment_events(order_id,actor_user_id,to_status,note)
-         VALUES($1,$2,'awaiting_payment','Order created; awaiting payment') ON CONFLICT DO NOTHING`,
+         VALUES($1,$2,'awaiting_payment','Order created; awaiting payment')`,
         [result.order_id, customerId],
+      );
+      await c.query(
+        `INSERT INTO order_payments(order_id,request_id,provider,provider_order_id,amount_paise,currency_code,status)
+         VALUES($1,$2,'razorpay',$3,$4,$5,'initializing') ON CONFLICT(request_id) DO NOTHING`,
+        [result.order_id,rid,`initializing:${rid}`,result.total_paise,ctx.cfg.defaultCurrency],
       );
       await c.query('DELETE FROM customer_carts WHERE customer_user_id=$1', [customerId]);
       return result;
     });
 
-    const existing = await ctx.db.query<{ provider_order_id: string; amount_paise: number; status: string }>(
-      `SELECT provider_order_id,amount_paise,status FROM order_payments WHERE order_id=$1 ORDER BY created_at DESC LIMIT 1`,
-      [placed.order_id],
-    );
-    if (existing.rows[0]) {
-      return reply.code(200).send({ ...placed, payment: existing.rows[0], mode: ctx.cfg.razorpayMode });
+    const claim = await ctx.db.tx(async (c) => {
+      const p = await c.query<{ id: string; status: string }>(
+        `SELECT id,status FROM order_payments WHERE request_id=$1 FOR UPDATE`, [rid],
+      );
+      if (!p.rows[0]) throw new AppError('NOT_FOUND', 'Payment initialization record was not created.');
+      if (p.rows[0].status === 'pending') return { claimed: false, status: 'pending' };
+      if (p.rows[0].status === 'captured' || p.rows[0].status === 'failed') return { claimed: false, status: p.rows[0].status };
+      const stale = await c.query<{ stale: boolean }>(
+        `SELECT updated_at < now()-interval '2 minutes' AS stale FROM order_payments WHERE id=$1`, [p.rows[0].id],
+      );
+      if (p.rows[0].status === 'creating' && !stale.rows[0]?.stale) return { claimed: false, status: 'creating' };
+      await c.query(`UPDATE order_payments SET status='creating',updated_at=now() WHERE id=$1`, [p.rows[0].id]);
+      return { claimed: true, status: 'creating' };
+    });
+    if (!claim.claimed) {
+      const current = await ctx.db.query<{ order_id: string; amount_paise: number; provider_order_id: string | null; status: string }>(
+        `SELECT order_id,amount_paise,CASE WHEN status IN ('initializing','creating') THEN NULL ELSE provider_order_id END AS provider_order_id,status
+           FROM order_payments WHERE request_id=$1`, [rid],
+      );
+      return reply.code(claim.status === 'creating' || claim.status === 'initializing' ? 202 : 200).send({
+        order_id: current.rows[0].order_id, total_paise: current.rows[0].amount_paise,
+        payment: current.rows[0], mode: ctx.cfg.razorpayMode, idempotent: true,
+      });
     }
 
     let providerOrder: { order_id: string };
@@ -194,16 +216,16 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
         amount_paise: Number(placed.total_paise), currency: ctx.cfg.defaultCurrency, receipt: placed.order_id,
       });
       await ctx.db.query(
-        `INSERT INTO order_payments(order_id,request_id,provider,provider_order_id,amount_paise,currency_code)
-         VALUES($1,$2,'razorpay',$3,$4,$5)`,
-        [placed.order_id, rid, providerOrder.order_id, placed.total_paise, ctx.cfg.defaultCurrency],
+        `UPDATE order_payments SET provider_order_id=$2,status='pending',updated_at=now()
+          WHERE request_id=$1 AND status='creating'`,
+        [rid, providerOrder.order_id],
       );
       await ctx.sms.send(customer.rows[0].phone, otp);
     } catch (error) {
       await ctx.db.tx(async (c) => {
         await c.query('SELECT cancel_order($1,$2)', [randomUUID(), placed.order_id]);
         await c.query(`UPDATE order_fulfillment SET status='cancelled',updated_at=now() WHERE order_id=$1`, [placed.order_id]);
-        await c.query(`UPDATE order_payments SET status='failed',failure_code='CHECKOUT_SETUP_FAILED',updated_at=now() WHERE order_id=$1 AND status='pending'`, [placed.order_id]);
+        await c.query(`UPDATE order_payments SET status='failed',failure_code='CHECKOUT_SETUP_FAILED',updated_at=now() WHERE request_id=$1 AND status IN ('initializing','creating','pending')`, [rid]);
       }).catch(() => {});
       ctx.log.error({ event: 'customer_checkout_setup_failed', order_id: placed.order_id, reason: String(error) });
       throw new AppError('INTERNAL', 'Checkout could not be initialized. Please retry.', 502);
