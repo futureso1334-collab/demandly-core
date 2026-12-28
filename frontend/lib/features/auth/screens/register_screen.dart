@@ -12,8 +12,8 @@ import '../data/app_user.dart';
 import '../state/auth_controller.dart';
 import 'auth_scaffold.dart';
 
-/// Only retailer and brand can self-register (contract: POST /auth/register).
-///
+/// Self-registration is available to customers and operating roles.
+/// Admin accounts are provisioned separately and cannot be self-registered.
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
 
@@ -29,7 +29,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _pincode = TextEditingController();
   final _gstin = TextEditingController();
   final _fssai = TextEditingController();
-  UserRole _role = UserRole.retailer;
+  UserRole _role = UserRole.customer;
   bool _busy = false;
   bool _submitted = false;
   String? _error;
@@ -46,30 +46,51 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     super.dispose();
   }
 
+  bool get _needsBusinessName =>
+      _role == UserRole.brand || _role == UserRole.partner;
+  bool get _isRetailer => _role == UserRole.retailer;
+
   Future<void> _submit() async {
     setState(() {
       _submitted = true;
       _error = null;
     });
-    final retailerInvalid = _role == UserRole.retailer &&
-        (_shopName.text.trim().isEmpty || _category.text.trim().isEmpty ||
-         _address.text.trim().isEmpty || _pincode.text.trim().length != 6);
-    if (_name.text.trim().isEmpty || retailerInvalid ||
-        (_role == UserRole.brand && _shopName.text.trim().isEmpty)) return;
+    final retailerInvalid = _isRetailer &&
+        (_shopName.text.trim().isEmpty ||
+            _category.text.trim().isEmpty ||
+            _address.text.trim().isEmpty ||
+            _pincode.text.trim().length != 6);
+    if (_name.text.trim().isEmpty ||
+        retailerInvalid ||
+        (_needsBusinessName && _shopName.text.trim().isEmpty)) {
+      return;
+    }
+
     final s = ref.read(stringsProvider);
     setState(() => _busy = true);
+    final Map<String, dynamic> profile = switch (_role) {
+      UserRole.retailer => {
+          'shop_name': _shopName.text.trim(),
+          'category': _category.text.trim(),
+          'address': _address.text.trim(),
+          'pincode': _pincode.text.trim(),
+        },
+      UserRole.brand => {
+          'name': _shopName.text.trim(),
+          if (_gstin.text.trim().isNotEmpty) 'gstin': _gstin.text.trim(),
+          if (_fssai.text.trim().isNotEmpty) 'fssai_no': _fssai.text.trim(),
+        },
+      UserRole.partner => {'name': _shopName.text.trim()},
+      UserRole.rider || UserRole.customer => {},
+      UserRole.admin => {},
+    };
     try {
       await ref.read(authControllerProvider.notifier).register(
-        name: _name.text.trim(),
-        role: _role,
-        language: ref.read(localeControllerProvider).code,
-        profile: _role == UserRole.retailer
-            ? {'shop_name': _shopName.text.trim(), 'category': _category.text.trim(),
-               'address': _address.text.trim(), 'pincode': _pincode.text.trim()}
-            : {'name': _shopName.text.trim(),
-               if (_gstin.text.trim().isNotEmpty) 'gstin': _gstin.text.trim(),
-               if (_fssai.text.trim().isNotEmpty) 'fssai_no': _fssai.text.trim()},
-      );
+            name: _name.text.trim(),
+            role: _role,
+            language: ref.read(localeControllerProvider).code,
+            profile: profile,
+          );
     } catch (e) {
       if (mounted) setState(() => _error = errorMessage(s, e));
     } finally {
@@ -84,9 +105,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
     final requiredMsg = s.t('register.required');
-    final pinError = _submitted && _pincode.text.trim().length != 6
+    final pinError = _submitted && _isRetailer && _pincode.text.trim().length != 6
         ? s.t('register.invalid_pincode')
         : null;
+    final roles = <(UserRole, IconData)>[
+      (UserRole.customer, Icons.person_outline),
+      (UserRole.retailer, AppIcons.store),
+      (UserRole.brand, AppIcons.brand),
+      (UserRole.partner, Icons.handshake_outlined),
+      (UserRole.rider, Icons.delivery_dining_outlined),
+    ];
     return AuthScaffold(
       title: s.t('register.title'),
       onBack: () => ref.read(authControllerProvider.notifier).cancelPending(),
@@ -94,27 +122,29 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         Text(s.t('register.role_label'),
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: _RoleCard(
-                icon: AppIcons.store,
-                label: s.t('role.retailer'),
-                selected: _role == UserRole.retailer,
-                onTap: () => setState(() => _role = UserRole.retailer),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _RoleCard(
-                icon: AppIcons.brand,
-                label: s.t('role.brand'),
-                selected: _role == UserRole.brand,
-                onTap: () => setState(() => _role = UserRole.brand),
-              ),
-            ),
-          ],
-        ),
+        LayoutBuilder(builder: (context, constraints) {
+          final width = (constraints.maxWidth - 12) / 2;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final item in roles)
+                SizedBox(
+                  width: width,
+                  child: _RoleCard(
+                    icon: item.$2,
+                    label: s.t('role.${item.$1.name}'),
+                    selected: _role == item.$1,
+                    onTap: () => setState(() {
+                      _role = item.$1;
+                      _submitted = false;
+                      _error = null;
+                    }),
+                  ),
+                ),
+            ],
+          );
+        }),
         const SizedBox(height: 20),
         AppTextField(
           label: s.t('register.name_label'),
@@ -123,35 +153,74 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           errorText: _required(requiredMsg, _name),
           onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: 16),
-        AppTextField(
-          label: _role == UserRole.brand ? s.t('register.brand_name') : s.t('register.shop_name'),
-          controller: _shopName,
-          textInputAction: TextInputAction.next,
-          errorText: _submitted && _shopName.text.trim().isEmpty ? requiredMsg : null,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 16),
-        if (_role == UserRole.retailer) ...[
-          AppTextField(label: s.t('register.category'), controller: _category,
-            textInputAction: TextInputAction.next,
-            errorText: _required(requiredMsg, _category), onChanged: (_) => setState(() {})),
+        if (_needsBusinessName || _isRetailer) ...[
           const SizedBox(height: 16),
-          AppTextField(label: s.t('register.address'), controller: _address,
+          AppTextField(
+            label: _role == UserRole.brand
+                ? s.t('register.brand_name')
+                : _role == UserRole.partner
+                    ? 'Partner / agency name'
+                    : s.t('register.shop_name'),
+            controller: _shopName,
             textInputAction: TextInputAction.next,
-            errorText: _required(requiredMsg, _address), onChanged: (_) => setState(() {})),
+            errorText: _submitted && _shopName.text.trim().isEmpty
+                ? requiredMsg
+                : null,
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+        if (_isRetailer) ...[
           const SizedBox(height: 16),
-          AppTextField(label: s.t('register.pincode_label'), controller: _pincode,
-            keyboardType: TextInputType.number, maxLength: 6, digitsOnly: true,
+          AppTextField(
+            label: s.t('register.category'),
+            controller: _category,
+            textInputAction: TextInputAction.next,
+            errorText: _required(requiredMsg, _category),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          AppTextField(
+            label: s.t('register.address'),
+            controller: _address,
+            textInputAction: TextInputAction.next,
+            errorText: _required(requiredMsg, _address),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          AppTextField(
+            label: s.t('register.pincode_label'),
+            controller: _pincode,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            digitsOnly: true,
             textInputAction: TextInputAction.done,
-            errorText: pinError, onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _submit()),
-        ] else ...[
-          AppTextField(label: s.t('register.gstin_optional'), controller: _gstin,
-            textInputAction: TextInputAction.next),
+            errorText: pinError,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+        if (_role == UserRole.brand) ...[
           const SizedBox(height: 16),
-          AppTextField(label: s.t('register.fssai_optional'), controller: _fssai,
-            textInputAction: TextInputAction.done),
+          AppTextField(
+            label: s.t('register.gstin_optional'),
+            controller: _gstin,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 16),
+          AppTextField(
+            label: s.t('register.fssai_optional'),
+            controller: _fssai,
+            textInputAction: TextInputAction.done,
+          ),
+        ],
+        if (_role == UserRole.customer || _role == UserRole.rider) ...[
+          const SizedBox(height: 12),
+          Text(
+            _role == UserRole.customer
+                ? 'Your account is ready after phone verification.'
+                : 'Rider access may require operations approval before jobs appear.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
         if (_error != null) ...[
           const SizedBox(height: 12),
@@ -159,7 +228,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         ],
         const SizedBox(height: 24),
         AppButton(
-            label: s.t('register.submit'), loading: _busy, onPressed: _submit),
+          label: s.t('register.submit'),
+          loading: _busy,
+          onPressed: _submit,
+        ),
       ],
     );
   }
@@ -193,14 +265,16 @@ class _RoleCard extends StatelessWidget {
         borderRadius: AppRadii.cardRadius,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
           child: Column(
             children: [
-              Icon(icon, size: 36, color: AppColors.primary),
+              Icon(icon, size: 30, color: AppColors.primary),
               const SizedBox(height: 8),
-              Text(label,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
             ],
           ),
         ),
