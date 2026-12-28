@@ -23,10 +23,15 @@ never in Git.
 ### Razorpay
 
 The backend accepts `RAZORPAY_MODE=mock` or `RAZORPAY_MODE=live`.
-Mock mode is for non-production testing only; production config deliberately
-rejects mock payments. To enable live Razorpay later, set:
+Mock mode is a controlled simulation, not a real payment processor. For an
+intentional mock-testing deployment, set `RAZORPAY_MODE=mock` and
+`ALLOW_MOCK_PAYMENTS=true`, plus a private `RAZORPAY_WEBHOOK_SECRET` used to
+sign simulated webhook events. Keep this opt-in enabled only during testing.
+The `backend/scripts/mock-pay.ts` helper supports both `payment.captured` and
+`payment.failed`. To enable live Razorpay later, set:
 
 - `RAZORPAY_MODE=live`
+- `ALLOW_MOCK_PAYMENTS=false`
 - `RAZORPAY_KEY_ID`
 - `RAZORPAY_KEY_SECRET`
 - `RAZORPAY_WEBHOOK_SECRET`
