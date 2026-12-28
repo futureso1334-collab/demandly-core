@@ -13,6 +13,7 @@ ctx.log.info(JSON.stringify({
   razorpay_mode: cfg.razorpayMode,
   mock_payments_enabled: cfg.allowMockPayments,
   cors_origin_count: cfg.corsOrigins.length,
+  cors_origins: cfg.corsOrigins,
 }));
 await app.listen({ host: cfg.host, port: cfg.port });
 
