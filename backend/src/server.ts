@@ -6,8 +6,8 @@ const cfg = loadConfig();
 const { app, ctx } = await buildApp({ cfg });
 ctx.log.info(JSON.stringify({
   event: 'runtime_integrations',
-  sms_provider: cfg.smsProvider,
-  msg91_configured: Boolean(cfg.msg91AuthKey && cfg.msg91OtpTemplateId),
+  google_oauth_configured: Boolean(cfg.googleClientId && cfg.googleClientSecret),
+  email_otp_configured: Boolean(cfg.resendApiKey && cfg.reportFromEmail && cfg.jwtSecret && cfg.otpSecret),
   report_email_provider: cfg.reportEmailProvider,
   report_email_configured: cfg.reportEmailProvider === 'resend' && Boolean(cfg.resendApiKey && cfg.reportFromEmail),
   razorpay_mode: cfg.razorpayMode,

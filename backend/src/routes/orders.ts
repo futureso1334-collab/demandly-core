@@ -155,7 +155,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     if (b.fulfilment === 'delivery' && !b.delivery_address?.trim()) {
       throw new AppError('BAD_REQUEST', 'delivery_address is required for delivery.');
     }
-    const customer = await ctx.db.query<{ phone: string }>('SELECT phone FROM users WHERE id=$1 AND role=\'customer\'', [customerId]);
+    const customer = await ctx.db.query<{ email: string | null }>('SELECT email FROM users WHERE id=$1 AND role=\'customer\'', [customerId]);
     if (!customer.rows[0]) throw new AppError('NOT_ALLOWED', 'Customer account is unavailable.');
     const cart = await ctx.db.query<{ retailer_id: string; items: { product_id: string; qty: number }[] }>(
       `SELECT c.retailer_id,coalesce(jsonb_agg(jsonb_build_object('product_id',i.product_id,'qty',i.quantity))
@@ -165,8 +165,11 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     );
     const row = cart.rows[0];
     if (!row || !row.items?.length) throw new AppError('BAD_REQUEST', 'Your cart is empty.');
+    if (b.fulfilment === 'delivery' && (!customer.rows[0].email || !ctx.emailOtp)) {
+      throw new AppError('NOT_CONFIGURED', 'Delivery verification email is not configured for this account.', 503);
+    }
     const otp = newOtpCode();
-    const codeHash = otpHash(ctx.cfg.otpSecret, customer.rows[0].phone, otp);
+    const codeHash = otpHash(ctx.cfg.otpSecret, customer.rows[0].email ?? customerId, otp);
     const placed = await ctx.db.tx(async (c) => {
       const r = await c.query<{ result: OrderResult }>(
         'SELECT place_order($1,$2,$3,$4,$5,$6::jsonb,$7) AS result',
@@ -229,7 +232,9 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
           WHERE request_id=$1 AND status='creating'`,
         [rid, providerOrder.order_id],
       );
-      await ctx.sms.send(customer.rows[0].phone, otp);
+      if (b.fulfilment === 'delivery' && customer.rows[0].email && ctx.emailOtp) {
+        await ctx.emailOtp.sendOtp(customer.rows[0].email, otp);
+      }
     } catch (error) {
       await ctx.db.tx(async (c) => {
         await c.query('SELECT cancel_order($1,$2)', [randomUUID(), placed.order_id]);
@@ -247,7 +252,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
       payment: { provider: 'razorpay', provider_order_id: providerOrder.order_id, amount_paise: placed.total_paise, currency_code: ctx.cfg.defaultCurrency, status: 'pending' },
       payment_url: paymentRow.rows[0] ? ctx.gateway.paymentUrl(paymentRow.rows[0].id) : null,
       mode: ctx.cfg.razorpayMode,
-      delivery_otp_sent: true,
+      delivery_otp_sent: b.fulfilment === 'delivery',
     });
   });
 
@@ -473,15 +478,16 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     const rid = requestId(req.headers);
     await ensureActiveRider(ctx,me(req).userId);
     return ctx.db.tx(async (c) => {
-      const r = await c.query<{ order_id: string; status: string; phone: string }>(
-        `SELECT d.order_id,d.status,u.phone FROM order_dispatches d JOIN orders o ON o.id=d.order_id
+      const r = await c.query<{ order_id: string; status: string; email: string | null }>(
+        `SELECT d.order_id,d.status,u.email FROM order_dispatches d JOIN orders o ON o.id=d.order_id
           JOIN users u ON u.id=o.customer_user_id
          WHERE d.id=$1 AND d.rider_user_id=$2
             AND EXISTS(SELECT 1 FROM order_payments p WHERE p.order_id=o.id AND p.status='captured')
           FOR UPDATE OF d,o`, [id,me(req).userId],
       );
       if (!r.rows[0] || r.rows[0].status !== 'picked_up') throw new AppError('NOT_FOUND', 'Picked-up rider job not found.');
-      const hash = otpHash(ctx.cfg.otpSecret,r.rows[0].phone,otp);
+      if (!r.rows[0].email) throw new AppError('NOT_ALLOWED', 'Customer email is not available for delivery verification.');
+      const hash = otpHash(ctx.cfg.otpSecret,r.rows[0].email,otp);
       await c.query('SELECT complete_order_sale($1,$2,$3,$4,$5)', [rid,r.rows[0].order_id,hash,null,new Date().toISOString()]);
       await c.query(`UPDATE order_dispatches SET status='delivered',delivered_at=now(),updated_at=now() WHERE id=$1`, [id]);
       await c.query(`UPDATE order_fulfillment SET status='delivered',updated_at=now() WHERE order_id=$1`, [r.rows[0].order_id]);

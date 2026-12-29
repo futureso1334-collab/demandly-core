@@ -14,8 +14,10 @@ declare module 'fastify' {
 export function makeAuth(cfg: Config, db?: Db) {
   const authenticate = async (req: FastifyRequest, _reply: FastifyReply) => {
     const h = req.headers.authorization;
-    if (!h || !h.startsWith('Bearer ')) throw new AppError('UNAUTHORIZED', 'Missing bearer token.');
-    const c = verifyJwt(h.slice(7), cfg.jwtSecret, 'access');
+    const cookies = Object.fromEntries((req.headers.cookie ?? '').split(';').map(part => part.trim()).filter(Boolean).map(part => { const i=part.indexOf('='); return i < 0 ? [part,''] : [part.slice(0,i), decodeURIComponent(part.slice(i+1))]; }));
+    const token = h?.startsWith('Bearer ') ? h.slice(7) : cookies.demandly_access;
+    if (!token) throw new AppError('UNAUTHORIZED', 'Missing access session.');
+    const c = verifyJwt(token, cfg.jwtSecret, 'access');
     req.principal = {
       userId: c.sub,
       role: c.role as Role,

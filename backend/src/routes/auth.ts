@@ -2,14 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import type { Ctx } from '../context.js';
 import type { Queryable } from '../db.js';
 import { AppError } from '../errors.js';
+import { createHash } from 'node:crypto';
 import { hashToken, newOtpCode, newRefreshToken, otpHash, signJwt, verifyJwt } from '../crypto.js';
 import { me } from '../auth.js';
 
 const PHONE = '^\\+[1-9][0-9]{7,14}$';
 const phoneSchema = { type: 'string', pattern: PHONE } as const;
 
-interface UserRow { id: string; phone: string; name: string; role: string; language: string; country_code: string; created_at: string }
-const USER_COLS = 'id, phone, name, role, language, country_code, created_at';
+interface UserRow { id: string; phone: string | null; email: string | null; name: string; role: string; language: string; country_code: string; created_at: string }
+const USER_COLS = 'id, phone, email, name, role, language, country_code, created_at';
 
 /** The app decides what to show from user.status. Only brands and retailers need approval. */
 export async function withStatus<T extends { id: string; role: string }>(c: Pick<Queryable, 'query'>, user: T) {
@@ -50,44 +51,155 @@ const num = (v: unknown, name: string, lo: number, hi: number): number | null =>
 };
 
 export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
-  app.post('/auth/otp', {
-    schema: { body: { type: 'object', required: ['phone'], additionalProperties: false, properties: { phone: phoneSchema } } },
+function setSessionCookies(reply: any, ctx: Ctx, tokens: { token: string; refresh_token: string; expires_in: number }) {
+  const sameSite = ctx.cfg.nodeEnv === 'production' ? 'None; Secure' : 'Lax';
+  const access = `demandly_access=${encodeURIComponent(tokens.token)}; HttpOnly; SameSite=${sameSite}; Path=/api/v1; Max-Age=${tokens.expires_in}`;
+  const refresh = `demandly_refresh=${encodeURIComponent(tokens.refresh_token)}; HttpOnly; SameSite=${sameSite}; Path=/api/v1/auth; Max-Age=${ctx.cfg.refreshTtlSec}`;
+  reply.header('set-cookie', [access, refresh]);
+}
+
+function readRefreshCookie(req: any): string | null {
+  const raw = req.headers.cookie ?? '';
+  const item = raw.split(';').map((part: string) => part.trim()).find((part: string) => part.startsWith('demandly_refresh='));
+  return item ? decodeURIComponent(item.slice('demandly_refresh='.length)) : null;
+}
+
+
+  const authConfigured = () => {
+    if (ctx.cfg.jwtSecret.length < 32 || ctx.cfg.otpSecret.length < 32) {
+      throw new AppError('NOT_CONFIGURED', 'Authentication is not configured yet.', 503);
+    }
+  };
+
+  app.post('/auth/email/otp', {
+    schema: { body: { type: 'object', required: ['email'], additionalProperties: false,
+      properties: { email: { type: 'string', format: 'email', maxLength: 254 } } } },
   }, async (req) => {
-    const { phone } = req.body as { phone: string };
-    const code = ctx.cfg.devFixedOtp ?? newOtpCode();
-    await ctx.db.tx((c) => c.query('SELECT create_otp($1, $2)', [phone, otpHash(ctx.cfg.otpSecret, phone, code)]));
-    await ctx.sms.send(phone, code);
-    return { ok: true };
+    authConfigured();
+    if (!ctx.emailOtp && !ctx.cfg.otpDevMode) {
+      throw new AppError('NOT_CONFIGURED', 'Email OTP is not configured yet.', 503);
+    }
+    const email = (req.body as { email: string }).email.trim().toLowerCase();
+    const ip = req.ip ?? 'unknown';
+    const keys = [
+      { value: email, limit: 5 },
+      { value: ip, limit: 20 },
+    ].map(item => ({ key: createHash('sha256').update(item.value).digest('hex'), limit: item.limit }));
+    const allowed = await ctx.db.tx(async (db) => {
+      for (const item of keys) {
+        const r = await db.query<{ request_count: number }>(
+          `INSERT INTO email_otp_rate_limits(key_hash,window_started_at,request_count,updated_at)
+           VALUES($1,now(),1,now())
+           ON CONFLICT(key_hash) DO UPDATE SET
+             request_count=CASE WHEN email_otp_rate_limits.window_started_at < now()-interval '15 minutes' THEN 1 ELSE email_otp_rate_limits.request_count+1 END,
+             window_started_at=CASE WHEN email_otp_rate_limits.window_started_at < now()-interval '15 minutes' THEN now() ELSE email_otp_rate_limits.window_started_at END,
+             updated_at=now()
+           RETURNING request_count`, [item.key]);
+        if (r.rows[0].request_count > item.limit) return false;
+      }
+      return true;
+    });
+    if (!allowed) throw new AppError('RATE_LIMITED', 'Too many OTP requests. Try again later.', 429);
+    const code = newOtpCode();
+    await ctx.db.query(
+      `INSERT INTO email_otp_challenges(email,code_hash,expires_at)
+       VALUES($1,$2,now()+interval '5 minutes')`,
+      [email, otpHash(ctx.cfg.otpSecret, email, code)],
+    );
+    if (ctx.cfg.otpDevMode) ctx.log.info(`[otp-dev] email OTP generated for ${email}: ${code}`);
+    if (ctx.cfg.otpDevMode && (!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail)) return { ok: true, expires_in: 300, dev_otp: code };
+    if (ctx.emailOtp) await ctx.emailOtp.sendOtp(email, code);
+    return { ok: true, expires_in: 300, ...(ctx.cfg.otpDevMode ? { dev_otp: code } : {}) };
   });
 
-  app.post('/auth/verify', {
-    schema: { body: { type: 'object', required: ['phone', 'otp'], additionalProperties: false,
-      properties: { phone: phoneSchema, otp: { type: 'string', pattern: '^[0-9]{6}$' } } } },
-  }, async (req) => {
-    const { phone, otp } = req.body as { phone: string; otp: string };
-    // Verify with the SMS provider before consuming the local challenge. A provider outage must not burn a valid OTP.
-    const providerOk = await ctx.sms.verify(phone, otp);
-    if (!providerOk) {
-      // Count provider-rejected codes in the database too, preserving the per-phone attempt cap.
-      const rejectedHash = otpHash(ctx.cfg.otpSecret, phone, `provider-rejected:${otp}`);
-      await ctx.db.tx(async (c) => c.query('SELECT verify_otp($1,$2)', [phone, rejectedHash]));
-      throw new AppError('INVALID_OTP', 'The code is wrong or has expired.');
-    }
-    // Consume the local HMAC challenge only after MSG91 confirms the same OTP.
-    const ok = await ctx.db.tx(async (c) => (await c.query<{ v: boolean }>('SELECT verify_otp($1,$2) AS v', [phone, otpHash(ctx.cfg.otpSecret, phone, otp)])).rows[0].v);
-    if (!ok) throw new AppError('INVALID_OTP', 'The code is wrong or has expired.');
-    const u = await ctx.db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE phone = $1`, [phone]);
-    if (!u.rows[0]) {
-      return { token: null, user: null, signup_token: signJwt({ sub: phone, typ: 'signup' }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
-    }
-    const t = await ctx.db.tx((c) => issueTokens(ctx, c, u.rows[0]));
+  app.post('/auth/email/verify', {
+    schema: { body: { type: 'object', required: ['email','otp'], additionalProperties: false,
+      properties: { email: { type: 'string', format: 'email', maxLength: 254 }, otp: { type: 'string', pattern: '^[0-9]{6}$' } } } },
+  }, async (req, reply) => {
+    authConfigured();
+    const b = req.body as { email: string; otp: string };
+    const email = b.email.trim().toLowerCase();
+    const verified = await ctx.db.tx(async (db) => {
+      const r = await db.query<{ id: string; code_hash: Buffer; expires_at: string; attempts: number }>(
+        `SELECT id,code_hash,expires_at,attempts FROM email_otp_challenges
+         WHERE lower(email)=lower($1) AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [email]);
+      const row = r.rows[0];
+      if (!row || new Date(row.expires_at).getTime() <= Date.now() || row.attempts >= 5) return false;
+      const candidate = otpHash(ctx.cfg.otpSecret, email, b.otp);
+      if (!row.code_hash.equals(candidate)) {
+        await db.query('UPDATE email_otp_challenges SET attempts=attempts+1 WHERE id=$1', [row.id]);
+        return false;
+      }
+      await db.query('UPDATE email_otp_challenges SET consumed_at=now() WHERE id=$1', [row.id]);
+      return true;
+    });
+    if (!verified) throw new AppError('INVALID_OTP', 'The code is wrong, expired, or already used.');
+    const u = await ctx.db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE lower(email)=lower($1)`, [email]);
+    if (!u.rows[0]) return { token: null, user: null, signup_token: signJwt({ sub: email, typ: 'email_signup' }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
+    const t = await ctx.db.tx((db) => issueTokens(ctx, db, u.rows[0]));
+    setSessionCookies(reply, ctx, t);
     return { ...t, user: await withStatus(ctx.db, u.rows[0]) };
   });
 
+  app.get('/auth/google/start', async (req) => {
+    if (!ctx.googleOAuth) {
+      throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
+    }
+    const query = req.query as { redirect_uri?: string };
+    if (!query.redirect_uri) throw new AppError('BAD_REQUEST', 'redirect_uri is required.');
+    let redirect: URL;
+    try { redirect = new URL(query.redirect_uri); } catch { throw new AppError('BAD_REQUEST', 'redirect_uri is invalid.'); }
+    if (redirect.protocol !== 'https:' && redirect.hostname !== 'localhost') {
+      throw new AppError('BAD_REQUEST', 'Google redirect URI must use HTTPS.');
+    }
+    const allowedOrigins = ctx.cfg.corsOrigins.map((origin) => { try { return new URL(origin).origin; } catch { return ''; } });
+    if (!allowedOrigins.includes(redirect.origin)) throw new AppError('BAD_REQUEST', 'Google redirect URI origin is not allowed.');
+    const state = newRefreshToken();
+    await ctx.db.query('INSERT INTO google_oauth_states(state_hash,expires_at) VALUES($1,now()+interval \'10 minutes\')', [hashToken(state)]);
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({
+      client_id: ctx.cfg.googleClientId, redirect_uri: redirect.toString(),
+      response_type: 'code', scope: 'openid email profile', state,
+      prompt: 'select_account',
+    }).toString();
+    return { authorization_url: url.toString(), state };
+  });
+
+  app.post('/auth/google', {
+    schema: { body: { type: 'object', required: ['code','redirect_uri','state'], additionalProperties: false,
+      properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 }, state: { type: 'string', minLength: 32, maxLength: 200 } } } },
+  }, async (req, reply) => {
+    const googleProvider = ctx.googleOAuth;
+    if (!googleProvider) throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
+    authConfigured();
+    const b = req.body as { code: string; redirect_uri: string; state: string };
+    let callbackOrigin = '';
+    try { callbackOrigin = new URL(b.redirect_uri).origin; } catch { throw new AppError('BAD_REQUEST', 'Google redirect URI is invalid.'); }
+    const allowedOrigins = ctx.cfg.corsOrigins.map((origin) => { try { return new URL(origin).origin; } catch { return ''; } });
+    if (!allowedOrigins.includes(callbackOrigin)) throw new AppError('BAD_REQUEST', 'Google redirect URI origin is not allowed.');
+    const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
+    if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
+    const identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
+    const email = identity.email;
+    const existing = await ctx.db.tx(async (db) => {
+      const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [identity.subject,email]);
+      if (!r.rows[0]) return null;
+      await db.query('UPDATE users SET google_sub=$1,email=COALESCE(email,$2) WHERE id=$3', [identity.subject,email,r.rows[0].id]);
+      return r.rows[0];
+    });
+    if (!existing) return { token: null, user: null,
+      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
+    const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
+    setSessionCookies(reply, ctx, t);
+    return { ...t, user: await withStatus(ctx.db, existing) };
+  });
+
   app.post('/auth/refresh', {
-    schema: { body: { type: 'object', required: ['refresh_token'], additionalProperties: false, properties: { refresh_token: { type: 'string', minLength: 20, maxLength: 200 } } } },
-  }, async (req) => {
-    const { refresh_token } = req.body as { refresh_token: string };
+    schema: { body: { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', minLength: 20, maxLength: 200 } } } },
+  }, async (req, reply) => {
+    authConfigured();
+    const refresh_token = (req.body as { refresh_token?: string } | undefined)?.refresh_token ?? readRefreshCookie(req);
+    if (!refresh_token) throw new AppError('UNAUTHORIZED', 'Refresh session is missing.');
     const h = hashToken(refresh_token);
     const out = await ctx.db.tx(async (c) => {
       const used = await c.query<{ user_id: string }>(
@@ -101,14 +213,20 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       await ctx.db.query(`UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM sessions WHERE token_hash = $1)`, [h]);
       throw new AppError('UNAUTHORIZED', 'Refresh token is invalid or expired.');
     }
+    setSessionCookies(reply, ctx, out);
     return out;
   });
 
   app.post('/auth/logout', {
-    schema: { body: { type: 'object', required: ['refresh_token'], additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 200 } } } },
-  }, async (req) => {
-    const { refresh_token } = req.body as { refresh_token: string };
+    schema: { body: { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 200 } } } },
+  }, async (req, reply) => {
+    const refresh_token = (req.body as { refresh_token?: string } | undefined)?.refresh_token ?? readRefreshCookie(req);
+    if (!refresh_token) throw new AppError('UNAUTHORIZED', 'Refresh session is missing.');
     await ctx.db.query('UPDATE sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [hashToken(refresh_token)]);
+    reply.header('set-cookie', [
+      'demandly_access=; HttpOnly; SameSite=None; Secure; Path=/api/v1; Max-Age=0',
+      'demandly_refresh=; HttpOnly; SameSite=None; Secure; Path=/api/v1/auth; Max-Age=0',
+    ]);
     return { ok: true };
   });
 
@@ -123,13 +241,15 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       } } },
   }, async (req, reply) => {
     const b = req.body as { signup_token: string; name: string; role: 'brand' | 'retailer' | 'partner' | 'rider' | 'customer'; language: string; profile: Record<string, unknown> };
-    const claims = verifyJwt(b.signup_token, ctx.cfg.jwtSecret, 'signup');
-    const phone = claims.sub;                       // the phone proven by OTP, never a client value
+    authConfigured();
+    const claims = verifyJwt(b.signup_token, ctx.cfg.jwtSecret, 'email_signup');
+    const email = claims.sub;
+    const googleSub = typeof claims.google_sub === 'string' ? claims.google_sub : null;
     const p = b.profile;
     const out = await ctx.db.tx(async (c) => {
       const ins = await c.query<UserRow>(
-        `INSERT INTO users (phone, name, role, language) VALUES ($1,$2,$3,$4) RETURNING ${USER_COLS}`,
-        [phone, b.name.trim(), b.role, b.language]);
+        `INSERT INTO users (phone, email, google_sub, name, role, language) VALUES (NULL,$1,$2,$3,$4,$5) RETURNING ${USER_COLS}`,
+        [email, googleSub, b.name.trim(), b.role, b.language]);
       const user = ins.rows[0];
       let profile: Record<string, unknown> | null;
       if (b.role === 'brand') {
@@ -163,9 +283,10 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       return { user, profile, tokens: await issueTokens(ctx, c, user) };
     }).catch((e) => {
-      if ((e as { code?: string }).code === '23505') throw new AppError('BAD_REQUEST', 'This phone number is already registered. Log in instead.', 409);
+      if ((e as { code?: string }).code === '23505') throw new AppError('BAD_REQUEST', 'This email is already registered. Log in instead.', 409);
       throw e;
     });
+    setSessionCookies(reply, ctx, out.tokens);
     return reply.code(201).send({ ...out.tokens, user: { ...out.user, status: (out.profile as { status?: string } | null)?.status ?? (b.role === 'rider' ? 'pending' : 'approved') }, profile: out.profile });
   });
 }

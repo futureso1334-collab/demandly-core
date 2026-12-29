@@ -6,7 +6,7 @@ import { me } from '../auth.js';
 export async function meRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get('/me', { preHandler: ctx.auth.authenticate }, async (req) => {
     const p = me(req);
-    const u = await ctx.db.query(`SELECT id, phone, name, role, language, country_code, created_at FROM users WHERE id = $1`, [p.userId]);
+    const u = await ctx.db.query(`SELECT id, phone, email, name, role, language, country_code, created_at FROM users WHERE id = $1`, [p.userId]);
     if (!u.rows[0]) throw new AppError('UNAUTHORIZED', 'User no longer exists.');
     let profile: unknown = null;
     if (p.role === 'brand') {
