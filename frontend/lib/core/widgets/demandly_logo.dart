@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../theme/app_colors.dart';
 
@@ -38,34 +37,15 @@ class DemandlyLogo extends StatelessWidget {
   final bool onDark;
 
   @override
-  Widget build(BuildContext context) {
-    final foreground = onDark ? AppColors.white : AppColors.ink;
-    final accent = onDark ? AppColors.tealBright : AppColors.teal;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'Demandly',
-          style: GoogleFonts.dmSans(
-            fontSize: size * .8,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -size * .035,
-            color: foreground,
-            height: 1.1,
-          ),
-        ),
-        SizedBox(width: size * .035),
-        Padding(
-          padding: EdgeInsets.only(top: size * .2),
-          child: Container(
-            width: size * .11,
-            height: size * .11,
-            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => SvgPicture.asset(
+        onDark
+            ? 'assets/logo/demandly-logo-dark.svg'
+            : 'assets/logo/demandly-logo.svg',
+        width: size * 2.97,
+        height: size,
+        fit: BoxFit.contain,
+        semanticsLabel: 'Demandly',
+      );
 }
 
 class DemandlyAppIcon extends StatelessWidget {
