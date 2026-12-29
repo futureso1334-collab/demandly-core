@@ -60,7 +60,9 @@ test('Google OAuth exchanges code server-side and returns a signup token for a n
   };
   const google = await start({ GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' });
   try {
-    const r = await call(google, 'POST', '/auth/google', { body: { code: 'authorization-code-123', redirect_uri: 'https://demandly-core.vercel.app/auth/callback' } });
+    const started = await call(google, 'GET', '/auth/google/start?redirect_uri=https%3A%2F%2Fdemandly-core.vercel.app%2Fauth%2Fcallback');
+    assert.equal(started.status, 200);
+    const r = await call(google, 'POST', '/auth/google', { body: { code: 'authorization-code-123', redirect_uri: 'https://demandly-core.vercel.app/auth/callback', state: started.body.state } });
     assert.equal(r.status, 200);
     assert.ok(r.body.signup_token);
     assert.equal(calls, 2);
