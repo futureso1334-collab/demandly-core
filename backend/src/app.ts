@@ -66,6 +66,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
       reply.header('vary', 'Origin');
       reply.header('access-control-allow-headers', 'authorization, content-type, idempotency-key, x-api-key, x-lender-signature, x-razorpay-signature');
       reply.header('access-control-allow-methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
+      reply.header('access-control-allow-credentials', 'true');
     }
     if (req.method === 'OPTIONS') return reply.code(204).send();
   });
