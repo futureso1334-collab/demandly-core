@@ -60,6 +60,12 @@
   </main>
   <div id="app" aria-label="Demandly application"></div>
   <noscript><p>Enable JavaScript to use the Demandly application. The Demandly workspace supports brand, retailer, partner, rider, customer and admin operations.</p></noscript>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var fallback = document.querySelector('.seo-fallback');
+      if (fallback) fallback.hidden = true;
+    }, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
