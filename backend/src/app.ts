@@ -3,7 +3,6 @@ import type { Config } from './config.js';
 import { createDb, type Db } from './db.js';
 import { AppError, mapDbError } from './errors.js';
 import { makeAuth } from './auth.js';
-import { createSms, type SmsAdapter } from './adapters/sms.js';
 import { createGateway, type PaymentGateway } from './adapters/razorpay.js';
 import { FraudMonitor } from './fraud.js';
 import type { Ctx } from './context.js';
@@ -23,7 +22,7 @@ import { orderRoutes } from './routes/orders.js';
 
 declare module 'fastify' { interface FastifyRequest { rawBody?: Buffer } }
 
-export interface Deps { cfg: Config; db?: Db; sms?: SmsAdapter; gateway?: PaymentGateway }
+export interface Deps { cfg: Config; db?: Db; gateway?: PaymentGateway }
 
 export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx: Ctx }> {
   const { cfg } = deps;
@@ -39,7 +38,6 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
   };
   const ctx: Ctx = {
     cfg, db, log,
-    sms: deps.sms ?? createSms(cfg, (m) => app.log.info(m)),
     gateway: deps.gateway ?? createGateway(cfg),
     fraud: new FraudMonitor(db),
     auth: makeAuth(cfg, db),
