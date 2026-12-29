@@ -39,3 +39,10 @@ CREATE TABLE IF NOT EXISTS public.google_oauth_states (
 ALTER TABLE public.google_oauth_states ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.google_oauth_states FROM anon, authenticated;
 GRANT SELECT, INSERT, DELETE ON public.google_oauth_states TO demandly_api;
+
+CREATE POLICY email_otp_challenges_backend ON public.email_otp_challenges
+  FOR ALL TO demandly_api USING (true) WITH CHECK (true);
+CREATE POLICY email_otp_rate_limits_backend ON public.email_otp_rate_limits
+  FOR ALL TO demandly_api USING (true) WITH CHECK (true);
+CREATE POLICY google_oauth_states_backend ON public.google_oauth_states
+  FOR ALL TO demandly_api USING (true) WITH CHECK (true);
