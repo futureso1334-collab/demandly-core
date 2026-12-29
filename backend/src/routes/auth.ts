@@ -152,6 +152,8 @@ function readRefreshCookie(req: any): string | null {
     if (redirect.protocol !== 'https:' && redirect.hostname !== 'localhost') {
       throw new AppError('BAD_REQUEST', 'Google redirect URI must use HTTPS.');
     }
+    const allowedOrigins = ctx.cfg.corsOrigins.map((origin) => { try { return new URL(origin).origin; } catch { return ''; } });
+    if (!allowedOrigins.includes(redirect.origin)) throw new AppError('BAD_REQUEST', 'Google redirect URI origin is not allowed.');
     const state = newRefreshToken();
     await ctx.db.query('INSERT INTO google_oauth_states(state_hash,expires_at) VALUES($1,now()+interval \'10 minutes\')', [hashToken(state)]);
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
@@ -171,6 +173,10 @@ function readRefreshCookie(req: any): string | null {
     if (!googleProvider) throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     authConfigured();
     const b = req.body as { code: string; redirect_uri: string; state: string };
+    let callbackOrigin = '';
+    try { callbackOrigin = new URL(b.redirect_uri).origin; } catch { throw new AppError('BAD_REQUEST', 'Google redirect URI is invalid.'); }
+    const allowedOrigins = ctx.cfg.corsOrigins.map((origin) => { try { return new URL(origin).origin; } catch { return ''; } });
+    if (!allowedOrigins.includes(callbackOrigin)) throw new AppError('BAD_REQUEST', 'Google redirect URI origin is not allowed.');
     const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
     if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
     const identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
