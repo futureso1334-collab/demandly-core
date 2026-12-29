@@ -16,7 +16,12 @@ ctx.log.info(JSON.stringify({
   cors_origins: cfg.corsOrigins,
 }));
 const dbIdentity = await ctx.db.query<{ role: string }>('SELECT current_user AS role');
-ctx.log.info(JSON.stringify({ event: 'database_identity', role: dbIdentity.rows[0]?.role ?? 'unknown' }));
+const runtimeRole = dbIdentity.rows[0]?.role ?? 'unknown';
+ctx.log.info(JSON.stringify({ event: 'database_identity', role: runtimeRole }));
+if (cfg.nodeEnv === 'production' && runtimeRole === 'postgres') {
+  await app.close();
+  throw new Error('Production DATABASE_URL must use the least-privilege demandly_api role, not postgres.');
+}
 await app.listen({ host: cfg.host, port: cfg.port });
 
 // Run one scheduler pass at a time. On shutdown, drain the in-flight pass

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { Config } from './config.js';
 import { createDb, type Db } from './db.js';
@@ -58,6 +59,11 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
   // Security headers and CORS (allow-list only).
   app.addHook('onRequest', async (req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
+    reply.header('strict-transport-security', 'max-age=63072000; includeSubDomains; preload');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('content-security-policy', "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
     reply.header('cache-control', 'no-store');
     const origin = req.headers.origin;
     if (origin && cfg.corsOrigins.includes(origin)) {
@@ -69,15 +75,36 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     if (req.method === 'OPTIONS') return reply.code(204).send();
   });
 
-  // Per-IP limit on /auth/* (OTP request limits per phone are enforced in the database).
-  const hits = new Map<string, { n: number; reset: number }>();
+  // Shared database-backed rate limits: every Render instance consumes the same
+  // atomic counter. OTP also retains its per-phone challenge/attempt limits.
   app.addHook('onRequest', async (req) => {
-    if (!req.url.startsWith('/api/v1/auth/') || cfg.authRateLimitPerMinute === 0) return;
-    const now = Date.now();
-    if (hits.size > 10_000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    const h = hits.get(req.ip);
-    if (!h || h.reset < now) { hits.set(req.ip, { n: 1, reset: now + 60_000 }); return; }
-    if (++h.n > cfg.authRateLimitPerMinute) throw new AppError('OTP_RATE_LIMIT', 'Too many requests. Try again in a minute.', 429);
+    const route = req.url.split('?')[0];
+    const authRoute = route.startsWith('/api/v1/auth/');
+    const checkoutRoute = route === '/api/v1/customer/checkout';
+    const webhookRoute = route === '/api/v1/webhooks/razorpay';
+    if (!authRoute && !checkoutRoute && !webhookRoute) return;
+    const limit = authRoute ? cfg.authRateLimitPerMinute : webhookRoute ? 120 : 10;
+    if (limit === 0) return;
+    const ipHash = createHash('sha256').update(req.ip).digest('hex');
+    const bucket = `${route}:${ipHash}`;
+    await db.query('DELETE FROM api_rate_limits WHERE expires_at < now()');
+    const result = await db.query<{ hit_count: number }>(
+      `INSERT INTO api_rate_limits(bucket_key, window_started_at, hit_count, expires_at)
+       VALUES ($1, now(), 1, now() + interval '10 minutes')
+       ON CONFLICT (bucket_key) DO UPDATE SET
+         window_started_at = CASE
+           WHEN api_rate_limits.window_started_at <= now() - interval '1 minute' THEN now()
+           ELSE api_rate_limits.window_started_at END,
+         hit_count = CASE
+           WHEN api_rate_limits.window_started_at <= now() - interval '1 minute' THEN 1
+           ELSE api_rate_limits.hit_count + 1 END,
+         expires_at = now() + interval '10 minutes'
+       RETURNING hit_count`,
+      [bucket],
+    );
+    if (Number(result.rows[0]?.hit_count ?? 0) > limit) {
+      throw new AppError(authRoute ? 'OTP_RATE_LIMIT' : 'RATE_LIMITED', 'Too many requests. Try again shortly.', 429);
+    }
   });
 
   app.setErrorHandler((err, req, reply) => {

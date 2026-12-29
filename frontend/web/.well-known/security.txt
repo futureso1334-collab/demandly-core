@@ -1,0 +1,4 @@
+Contact: https://github.com/futureso1334-collab/demandly-core/security/advisories/new
+Preferred-Languages: en, te
+Canonical: https://demandly-core.vercel.app/.well-known/security.txt
+Expires: 2027-12-29T00:00:00.000Z

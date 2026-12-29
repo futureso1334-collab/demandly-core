@@ -1,20 +1,71 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Demandly — marketplace operations for brands, retailers, partners, riders and customers.">
-  <meta name="theme-color" content="#101827">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Demandly">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
-  <link rel="icon" type="image/png" href="favicon.png"/>
-  <title>Demandly</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge">
+  <title>Demandly — Distribution, Retail &amp; Delivery Operations</title>
+  <meta name="description" content="Demandly connects brands, retailers, partners, riders and customers in one distribution marketplace. Manage product launches, inventory, orders and fulfilment.">
+  <meta name="keywords" content="Demandly, distribution marketplace, retail operations, brand distribution, retailer inventory, order fulfilment">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="https://demandly-core.vercel.app/">
+  <meta name="theme-color" content="#F5F3EE">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Demandly">
+  <meta property="og:title" content="Demandly — Distribution, Retail &amp; Delivery Operations">
+  <meta property="og:description" content="One connected workspace for brands, retailers, partners, riders and customers.">
+  <meta property="og:url" content="https://demandly-core.vercel.app/">
+  <meta property="og:image" content="https://demandly-core.vercel.app/og-demandly.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Demandly — Distribution, Retail &amp; Delivery Operations">
+  <meta name="twitter:description" content="One connected workspace for brands, retailers, partners, riders and customers.">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Demandly">
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org",
+    "@type":"Organization",
+    "name":"Demandly",
+    "url":"https://demandly-core.vercel.app/",
+    "logo":"https://demandly-core.vercel.app/demandly-wordmark.svg",
+    "description":"A distribution marketplace connecting brands, retailers, partners, riders and customers."
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context":"https://schema.org",
+    "@type":"WebSite",
+    "name":"Demandly",
+    "url":"https://demandly-core.vercel.app/"
+  }
+  </script>
+  <style>
+    html,body{margin:0;min-height:100%;background:#F5F3EE;color:#202523}
+    .seo-fallback{max-width:960px;margin:0 auto;padding:28px 24px 12px;font:16px/1.6 system-ui,sans-serif}
+    .seo-fallback h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.04em;max-width:760px}
+    .seo-fallback p{max-width:680px;color:#68716B}
+    .seo-fallback a{color:#2E7773;font-weight:650}
+  </style>
 </head>
 <body>
+  <main class="seo-fallback">
+    <header><img src="demandly-wordmark.svg" width="228" height="54" alt="Demandly"></header>
+    <h1>One distribution workspace. Every part of the journey.</h1>
+    <p>Demandly brings brands, retailers, partners, riders and customers into one operational marketplace for product launches, inventory, orders and fulfilment.</p>
+    <p>Manage brand catalogues and batches, retailer stock and sales, partner attribution, rider dispatch, customer checkout and order tracking.</p>
+    <p><a href="#app">Open the Demandly workspace</a></p>
+  </main>
+  <div id="app" aria-label="Demandly application"></div>
+  <noscript><p>Enable JavaScript to use the Demandly application. The Demandly workspace supports brand, retailer, partner, rider, customer and admin operations.</p></noscript>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var fallback = document.querySelector('.seo-fallback');
+      if (fallback) fallback.hidden = true;
+    }, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
