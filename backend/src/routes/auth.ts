@@ -81,9 +81,12 @@ function readRefreshCookie(req: any): string | null {
     }
     const email = (req.body as { email: string }).email.trim().toLowerCase();
     const ip = req.ip ?? 'unknown';
-    const keys = [email, ip].map(v => createHash('sha256').update(v).digest('hex'));
+    const keys = [
+      { value: email, limit: 5 },
+      { value: ip, limit: 20 },
+    ].map(item => ({ key: createHash('sha256').update(item.value).digest('hex'), limit: item.limit }));
     const allowed = await ctx.db.tx(async (db) => {
-      for (const key of keys) {
+      for (const item of keys) {
         const r = await db.query<{ request_count: number }>(
           `INSERT INTO email_otp_rate_limits(key_hash,window_started_at,request_count,updated_at)
            VALUES($1,now(),1,now())
@@ -91,8 +94,8 @@ function readRefreshCookie(req: any): string | null {
              request_count=CASE WHEN email_otp_rate_limits.window_started_at < now()-interval '15 minutes' THEN 1 ELSE email_otp_rate_limits.request_count+1 END,
              window_started_at=CASE WHEN email_otp_rate_limits.window_started_at < now()-interval '15 minutes' THEN now() ELSE email_otp_rate_limits.window_started_at END,
              updated_at=now()
-           RETURNING request_count`, [key]);
-        if (r.rows[0].request_count > 5) return false;
+           RETURNING request_count`, [item.key]);
+        if (r.rows[0].request_count > item.limit) return false;
       }
       return true;
     });
