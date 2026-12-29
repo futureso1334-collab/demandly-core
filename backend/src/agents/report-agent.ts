@@ -564,7 +564,7 @@ function reportEmailHtml(
   report: Awaited<ReturnType<typeof buildReport>>,
   job: ReportJob,
 ): string {
-  const answer = escapeHtml(report.answer).replace(/\\n/g, '<br>');
+  const answer = escapeHtml(report.answer).replace(/\n/g, '<br>');
   const period = escapeHtml(`${job.period_start} to ${job.period_end}`);
   const generatedAt = escapeHtml(report.generated_at);
   const status = report.has_data ? 'Yes' : 'No';
