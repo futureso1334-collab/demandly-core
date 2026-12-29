@@ -3,6 +3,7 @@ import type { Config } from './config.js';
 import { createDb, type Db } from './db.js';
 import { AppError, mapDbError } from './errors.js';
 import { makeAuth } from './auth.js';
+import { createEmailOtpProvider, createGoogleOAuthProvider } from './auth/providers.js';
 import { createGateway, type PaymentGateway } from './adapters/razorpay.js';
 import { FraudMonitor } from './fraud.js';
 import type { Ctx } from './context.js';
@@ -41,6 +42,8 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
     gateway: deps.gateway ?? createGateway(cfg),
     fraud: new FraudMonitor(db),
     auth: makeAuth(cfg, db),
+    emailOtp: createEmailOtpProvider(cfg),
+    googleOAuth: createGoogleOAuthProvider(cfg),
   };
   app.decorateRequest('principal', null);
   app.addHook('onClose', async () => { if (!deps.db) await db.close(); });
