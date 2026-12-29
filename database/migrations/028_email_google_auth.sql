@@ -30,3 +30,12 @@ ALTER TABLE public.email_otp_challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.email_otp_rate_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.email_otp_challenges, public.email_otp_rate_limits FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.email_otp_challenges, public.email_otp_rate_limits TO demandly_api;
+
+CREATE TABLE IF NOT EXISTS public.google_oauth_states (
+  state_hash bytea PRIMARY KEY,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.google_oauth_states ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.google_oauth_states FROM anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON public.google_oauth_states TO demandly_api;
