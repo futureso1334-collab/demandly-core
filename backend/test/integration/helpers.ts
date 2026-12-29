@@ -16,7 +16,7 @@ export interface Harness { app: FastifyInstance; ctx: Ctx; cfg: Config; gw: Mock
 
 export async function start(over: Record<string, string> = {}): Promise<Harness> {
   const cfg = loadConfig({
-    NODE_ENV: 'test', DATABASE_URL: DB_URL, OPENAI_API_KEY: 'sk-test-only-not-a-real-key', ...SECRETS, RAZORPAY_KEY_ID: 'rzp_test', RAZORPAY_KEY_SECRET: 'secret',
+    NODE_ENV: 'test', DATABASE_URL: DB_URL, OPENAI_API_KEY: 'sk-test-only-not-a-real-key', ...SECRETS, RAZORPAY_KEY_ID: 'rzp_test', RAZORPAY_KEY_SECRET: 'secret', CORS_ORIGINS: 'https://demandly-core.vercel.app',
     OTP_DEV_MODE: 'true', AUTH_RATE_LIMIT_PER_MINUTE: '0', ...over,
   });
   const gw = new MockRazorpay(cfg);
