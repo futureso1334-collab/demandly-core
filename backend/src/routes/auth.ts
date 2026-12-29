@@ -131,15 +131,39 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     return { ...t, user: await withStatus(ctx.db, u.rows[0]) };
   });
 
+  app.get('/auth/google/start', async (req) => {
+    if (!ctx.cfg.googleClientId || !ctx.cfg.googleClientSecret) {
+      throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
+    }
+    const query = req.query as { redirect_uri?: string };
+    if (!query.redirect_uri) throw new AppError('BAD_REQUEST', 'redirect_uri is required.');
+    let redirect: URL;
+    try { redirect = new URL(query.redirect_uri); } catch { throw new AppError('BAD_REQUEST', 'redirect_uri is invalid.'); }
+    if (redirect.protocol !== 'https:' && redirect.hostname !== 'localhost') {
+      throw new AppError('BAD_REQUEST', 'Google redirect URI must use HTTPS.');
+    }
+    const state = newRefreshToken();
+    await ctx.db.query('INSERT INTO google_oauth_states(state_hash,expires_at) VALUES($1,now()+interval \'10 minutes\')', [hashToken(state)]);
+    const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    url.search = new URLSearchParams({
+      client_id: ctx.cfg.googleClientId, redirect_uri: redirect.toString(),
+      response_type: 'code', scope: 'openid email profile', state,
+      prompt: 'select_account',
+    }).toString();
+    return { authorization_url: url.toString(), state };
+  });
+
   app.post('/auth/google', {
-    schema: { body: { type: 'object', required: ['code','redirect_uri'], additionalProperties: false,
-      properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 } } } },
+    schema: { body: { type: 'object', required: ['code','redirect_uri','state'], additionalProperties: false,
+      properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 }, state: { type: 'string', minLength: 32, maxLength: 200 } } } },
   }, async (req) => {
     if (!ctx.cfg.googleClientId || !ctx.cfg.googleClientSecret) {
       throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     }
     authConfigured();
-    const b = req.body as { code: string; redirect_uri: string };
+    const b = req.body as { code: string; redirect_uri: string; state: string };
+    const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
+    if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
