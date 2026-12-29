@@ -5,7 +5,12 @@ import { buildApp } from '../../src/app.js';
 import type { Db } from '../../src/db.js';
 
 test('API app starts with no SMS, JWT, OTP, Google or Resend environment variables', async () => {
-  const cfg = loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgres://unused/demandly' });
+  const cfg = loadConfig({
+    NODE_ENV: 'production', DATABASE_URL: 'postgres://unused/demandly',
+    RAZORPAY_MODE: 'mock', ALLOW_MOCK_PAYMENTS: 'true', RAZORPAY_WEBHOOK_SECRET: 'test-webhook-secret',
+    WEBHOOK_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
+    CORS_ORIGINS: 'https://demandly-core.vercel.app',
+  });
   const db = {
     query: async () => ({ rows: [{ ok: 1 }], rowCount: 1 }),
     tx: async (fn: any) => fn({ query: async () => ({ rows: [], rowCount: 0 }) }),
