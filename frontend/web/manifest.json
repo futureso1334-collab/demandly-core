@@ -1,35 +1,15 @@
 {
-  "name": "demandly",
-  "short_name": "demandly",
+  "name": "Demandly — Distribution & Retail Operations",
+  "short_name": "Demandly",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#F7F9FA",
-  "theme_color": "#0D9488",
-  "description": "Demandly — a connected distribution marketplace for brands, retailers, partners, riders and customers.",
+  "background_color": "#F5F3EE",
+  "theme_color": "#F5F3EE",
+  "description": "A distribution marketplace connecting brands, retailers, partners, riders and customers.",
   "orientation": "portrait-primary",
   "prefer_related_applications": false,
   "icons": [
-    {
-      "src": "icons/Icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icons/Icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "icons/Icon-maskable-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "icons/Icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
   ]
 }
