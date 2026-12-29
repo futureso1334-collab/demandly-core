@@ -62,7 +62,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       properties: { email: { type: 'string', format: 'email', maxLength: 254 } } } },
   }, async (req) => {
     authConfigured();
-    if (!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail) {
+    if ((!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail) && !ctx.cfg.otpDevMode) {
       throw new AppError('NOT_CONFIGURED', 'Email OTP is not configured yet.', 503);
     }
     const email = (req.body as { email: string }).email.trim().toLowerCase();
@@ -90,6 +90,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       [email, otpHash(ctx.cfg.otpSecret, email, code)],
     );
     if (ctx.cfg.otpDevMode) ctx.log.info(`[otp-dev] email OTP generated for ${email}: ${code}`);
+    if (ctx.cfg.otpDevMode && (!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail)) return { ok: true, expires_in: 300, dev_otp: code };
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { authorization: `Bearer ${ctx.cfg.resendApiKey}`, 'content-type': 'application/json' },
@@ -99,7 +100,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       }),
     });
     if (!response.ok) throw new AppError('UPSTREAM_ERROR', 'Could not send the verification email.', 502);
-    return { ok: true, expires_in: 300 };
+    return { ok: true, expires_in: 300, ...(ctx.cfg.otpDevMode ? { dev_otp: code } : {}) };
   });
 
   app.post('/auth/email/verify', {
@@ -134,10 +135,10 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     schema: { body: { type: 'object', required: ['code','redirect_uri'], additionalProperties: false,
       properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 } } } },
   }, async (req) => {
-    authConfigured();
     if (!ctx.cfg.googleClientId || !ctx.cfg.googleClientSecret) {
       throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     }
+    authConfigured();
     const b = req.body as { code: string; redirect_uri: string };
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
