@@ -1,8 +1,4 @@
-<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M128 104V408" stroke-width="72" stroke-linecap="round" stroke="#17212B"/>
-<path d="M128 104H216C318 104 392 162 392 256" stroke-width="72" stroke-linecap="round" stroke="#0D9488"/>
-<path d="M392 256C392 350 318 408 216 408H128" stroke-width="72" stroke-linecap="round" stroke="#17212B"/>
-<path d="M128 148C152.301 148 172 128.301 172 104C172 79.6995 152.301 60 128 60C103.699 60 84 79.6995 84 104C84 128.301 103.699 148 128 148Z" fill="#F4B544"/>
-<path d="M392 300C416.301 300 436 280.301 436 256C436 231.699 416.301 212 392 212C367.699 212 348 231.699 348 256C348 280.301 367.699 300 392 300Z" fill="#0D9488"/>
-<path d="M128 452C152.301 452 172 432.301 172 408C172 383.699 152.301 364 128 364C103.699 364 84 383.699 84 408C84 432.301 103.699 452 128 452Z" fill="#17212B"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+<path d="M79 15V105" stroke="#2E7773" stroke-width="10" stroke-linecap="round"/>
+<path d="M79 48C70 36 57 30 43 32C24 35 12 50 12 69C12 88 26 103 45 103C60 103 72 95 79 82" stroke="#2E7773" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
