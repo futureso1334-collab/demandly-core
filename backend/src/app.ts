@@ -58,6 +58,11 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
   // Security headers and CORS (allow-list only).
   app.addHook('onRequest', async (req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
+    reply.header('strict-transport-security', 'max-age=63072000; includeSubDomains; preload');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+    reply.header('content-security-policy', "default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
     reply.header('cache-control', 'no-store');
     const origin = req.headers.origin;
     if (origin && cfg.corsOrigins.includes(origin)) {
