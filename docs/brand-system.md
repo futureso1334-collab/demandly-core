@@ -1,50 +1,44 @@
 # Demandly brand and interface system
 
-**Figma source:** https://www.figma.com/design/rz76EeuYHyWOiqJsIIDa8w
+**Identity:** Wordmark-led Demandly identity, paired with the restrained lowercase “d” secondary mark.
 
-Demandly's visual identity is original to this product. The mark is a custom geometric D built from connected distribution nodes and continuous flow paths. It represents the path from brand launch through retail and customer delivery.
+## Quiet Precision
+
+A warm, editorial operational interface: measured whitespace, clear hierarchy, fine-line surfaces and restrained mineral-teal accents. The identity is custom to Demandly and does not use connected-node or distribution-flow symbols.
 
 ## Brand tokens
 
 | Role | Token | Value |
 |---|---|---|
-| Brand | Ink | `#101820` |
-| Brand | Deep ink | `#17212B` |
-| Primary | Flow teal | `#0D9488` |
-| Primary hover | Deep teal | `#0B766F` |
-| Primary highlight | Bright teal | `#17B8A7` |
-| Accent | Signal saffron | `#F4B544` |
-| Success | Green | `#16845B` |
-| Warning | Amber | `#B86A08` |
-| Error | Red | `#C83E4D` |
-| Light canvas | Mist | `#F7F9FA` |
-| Light surface | White | `#FFFFFF` |
-| Border | Slate 200 | `#DFE5E9` |
-| Secondary text | Slate 600 | `#596A77` |
+| Wordmark / text | Ink | `#202523` |
+| Primary | Mineral teal | `#2E7773` |
+| Primary hover | Deep teal | `#245F5B` |
+| Primary highlight | Soft teal | `#55A49C` |
+| Secondary accent | Warm amber | `#E0A34A` |
+| Light canvas | Warm ivory | `#F5F3EE` |
+| Light surface | Soft white | `#FFFEFC` |
+| Fine line | Warm border | `#E3DED4` |
+| Secondary text | Muted graphite | `#68716B` |
+| Dark canvas | Deep olive graphite | `#171C19` |
+| Dark surface | Elevated graphite | `#222925` |
 
 ## Typography
 
-- Family: DM Sans for Latin UI.
+- Latin UI: DM Sans.
 - Telugu: Noto Sans Telugu.
 - Hindi: Noto Sans Devanagari.
 - Display: 48px / 56px, weight 700.
 - H1: 40px / 48px, weight 700.
 - H2: 32px / 40px, weight 700.
-- H3: 24px / 32px, weight 600.
-- H4: 20px / 28px, weight 600.
-- H5: 18px / 26px, weight 600.
-- H6: 16px / 24px, weight 600.
-- Body large: 18px / 28px, weight 400.
-- Body: 16px / 24px, weight 400.
-- Body small: 14px / 20px, weight 400.
-- Caption: 12px / 16px, weight 500.
-- Button: 14px / 20px, weight 600.
+- H3: 24px / 32px, weight 700.
+- Body: 14–16px with 1.5 line-height.
+- Labels: 12–14px, medium / semibold.
 
 ## Spacing and shape
 
 Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96px.
 
-Radius scale: 4, 8, 12, 16, 24px and pill (999px).
+Radius scale: 4, 8, 12, 16, 24px and pill (999px). Cards use fine borders and no heavy shadow by default.
 
 ## Interaction and motion
 
@@ -52,28 +46,21 @@ Radius scale: 4, 8, 12, 16, 24px and pill (999px).
 - Standard transition: 220ms, ease-in-out cubic.
 - Page transition: 240ms, ease-out cubic.
 - Deliberate transition: 320ms, ease-in-out cubic.
-- Hover: darken primary teal from #0D9488 to #0B766F.
-- Pressed: deepen primary to #075E59.
-- Disabled: slate 200 surface with slate 400 text.
-- Loading: preserve button width and label alignment; use an inline progress indicator.
-- Focus: 2px primary border with a visible keyboard focus treatment.
-- Skeletons: low-contrast slate surfaces with restrained shimmer, no flashing.
-
-## Component states
-
-- Primary button: default, hover, pressed, disabled, loading.
-- Text input: default, focused, error, disabled.
-- Status colors must always pair with text or an icon; do not rely on color alone.
+- Hover / pressed states use a restrained teal darkening.
+- Disabled states use warm grey surfaces and muted text.
+- Focus states use a visible 2px teal outline.
+- Skeletons use low-contrast neutral surfaces; respect reduced-motion preferences.
 
 ## Product principles
 
 1. One primary action per view.
-2. Make operational state legible before decorative detail.
-3. Keep financial and delivery status explicit.
-4. Use empty states to explain the next real action, never fabricate sample data.
-5. Keep motion short and purposeful; respect reduced-motion preferences.
-6. Maintain clear contrast in both themes and preserve Telugu/Hindi glyph support.
+2. Operational state is legible before decorative detail.
+3. Financial and delivery status are explicit.
+4. Empty states explain the next real action; never fabricate sample data.
+5. Keep motion short and purposeful.
+6. Preserve Telugu and Hindi glyph support.
+7. Preserve the existing authenticated API and database behaviour across all six roles.
 
 ## Implementation
 
-Flutter theme entry points are `AppTheme.light(languageCode)` and `AppTheme.dark(languageCode)`. Shared palette, radii, and motion live in `app_colors.dart`, `app_radii.dart`, and `app_motion.dart`. All new screens should consume these tokens rather than hardcoded values.
+Flutter theme entry points are `AppTheme.light(languageCode)` and `AppTheme.dark(languageCode)`. Shared semantic colours, radii and motion tokens are under `frontend/lib/core/theme`. All screens should consume the central theme rather than introduce ad-hoc values.
