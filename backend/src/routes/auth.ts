@@ -161,11 +161,11 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const existing = await ctx.db.tx(async (db) => {
       const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [identity.subject,email]);
       if (!r.rows[0]) return null;
-      await db.query('UPDATE users SET google_sub=$1,email=COALESCE(email,$2) WHERE id=$3', [profile.sub,email,r.rows[0].id]);
+      await db.query('UPDATE users SET google_sub=$1,email=COALESCE(email,$2) WHERE id=$3', [identity.subject,email,r.rows[0].id]);
       return r.rows[0];
     });
     if (!existing) return { token: null, user: null,
-      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: profile.sub, name: identity.name }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
+      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
     return { ...t, user: await withStatus(ctx.db, existing) };
   });
