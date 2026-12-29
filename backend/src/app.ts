@@ -103,7 +103,7 @@ export async function buildApp(deps: Deps): Promise<{ app: FastifyInstance; ctx:
       [bucket],
     );
     if (Number(result.rows[0]?.hit_count ?? 0) > limit) {
-      throw new AppError('OTP_RATE_LIMIT', 'Too many requests. Try again in a minute.', 429);
+      throw new AppError(authRoute ? 'OTP_RATE_LIMIT' : 'RATE_LIMITED', 'Too many requests. Try again shortly.', 429);
     }
   });
 
