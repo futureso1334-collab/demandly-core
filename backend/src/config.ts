@@ -12,12 +12,9 @@ export interface Config {
   accessTtlSec: number;
   refreshTtlSec: number;
   signupTtlSec: number;
-  smsProvider: 'mock' | 'http' | 'msg91';
-  msg91AuthKey: string;
-  msg91OtpTemplateId: string;
-  smsHttpUrl: string;
-  smsHttpToken: string;
-  devFixedOtp: string | null;
+  googleClientId: string;
+  googleClientSecret: string;
+  otpDevMode: boolean;
   razorpayMode: 'mock' | 'live';
   allowMockPayments: boolean;
   razorpayKeyId: string;
@@ -59,32 +56,12 @@ export function loadConfig(env: Env = process.env): Config {
   const nodeEnv = env.NODE_ENV ?? 'development';
   const prod = nodeEnv === 'production';
 
-  const jwtSecret = need(env, 'JWT_SECRET');
-  const otpSecret = need(env, 'OTP_SECRET');
-
-  if (jwtSecret.length < 32 || otpSecret.length < 32) {
-    throw new Error('JWT_SECRET and OTP_SECRET must be at least 32 characters');
-  }
-  if (jwtSecret === otpSecret) {
-    throw new Error('JWT_SECRET and OTP_SECRET must differ');
-  }
-
-  // OTP SMS configuration remains unchanged.
-  if (prod && !env.SMS_PROVIDER) {
-    throw new Error('Production requires an explicit SMS_PROVIDER and real gateway credentials');
-  }
-  const smsProvider = (env.SMS_PROVIDER ?? 'mock') as Config['smsProvider'];
-  if (!['mock', 'http', 'msg91'].includes(smsProvider)) {
-    throw new Error('SMS_PROVIDER must be mock, http, or msg91');
-  }
-  if (smsProvider === 'msg91') {
-    need(env, 'MSG91_AUTH_KEY');
-    need(env, 'MSG91_OTP_TEMPLATE_ID');
-  }
-  if (smsProvider === 'http') {
-    need(env, 'SMS_HTTP_URL');
-    need(env, 'SMS_HTTP_TOKEN');
-  }
+  // Authentication providers are optional at boot. Auth routes fail closed when their secrets are absent.
+  const jwtSecret = env.JWT_SECRET ?? '';
+  const otpSecret = env.OTP_SECRET ?? '';
+  if (jwtSecret && jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+  if (otpSecret && otpSecret.length < 32) throw new Error('OTP_SECRET must be at least 32 characters');
+  if (jwtSecret && otpSecret && jwtSecret === otpSecret) throw new Error('JWT_SECRET and OTP_SECRET must differ');
 
   // Report delivery uses email only. Missing Resend credentials are allowed.
   const reportEmailProvider =
@@ -102,16 +79,7 @@ export function loadConfig(env: Env = process.env): Config {
     throw new Error('RAZORPAY_MODE must be mock or live');
   }
 
-  const devFixedOtp = env.DEV_FIXED_OTP ? env.DEV_FIXED_OTP : null;
-  if (devFixedOtp && prod) {
-    throw new Error('DEV_FIXED_OTP is not allowed in production');
-  }
-  if (devFixedOtp && !/^[0-9]{6}$/.test(devFixedOtp)) {
-    throw new Error('DEV_FIXED_OTP must be 6 digits');
-  }
-  if (prod && smsProvider === 'mock') {
-    throw new Error('SMS_PROVIDER=mock is not allowed in production');
-  }
+  const otpDevMode = env.OTP_DEV_MODE === 'true' && !prod;
   const allowMockPayments = env.ALLOW_MOCK_PAYMENTS === 'true';
   if (prod && razorpayMode === 'mock' && !allowMockPayments) {
     throw new Error('Production mock payments require ALLOW_MOCK_PAYMENTS=true');
@@ -156,12 +124,9 @@ export function loadConfig(env: Env = process.env): Config {
     accessTtlSec: int(env, 'ACCESS_TTL_SECONDS', 900),
     refreshTtlSec: int(env, 'REFRESH_TTL_DAYS', 30) * 86400,
     signupTtlSec: 900,
-    smsProvider,
-    smsHttpUrl: env.SMS_HTTP_URL ?? '',
-    smsHttpToken: env.SMS_HTTP_TOKEN ?? '',
-    msg91AuthKey: env.MSG91_AUTH_KEY ?? '',
-    msg91OtpTemplateId: env.MSG91_OTP_TEMPLATE_ID ?? '',
-    devFixedOtp,
+    googleClientId: env.GOOGLE_CLIENT_ID ?? '',
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET ?? '',
+    otpDevMode,
     razorpayMode,
     allowMockPayments,
     razorpayKeyId:
@@ -181,7 +146,7 @@ export function loadConfig(env: Env = process.env): Config {
     soldAtMaxAgeDays: int(env, 'SOLD_AT_MAX_AGE_DAYS', 30),
     authRateLimitPerMinute: int(env, 'AUTH_RATE_LIMIT_PER_MINUTE', 20),
     defaultCurrency: 'INR',
-    openAiApiKey: need(env, 'OPENAI_API_KEY'),
+    openAiApiKey: env.OPENAI_API_KEY ?? '',
     openAiModel: env.OPENAI_MODEL ?? 'gpt-4o-mini',
     openAiTimeoutMs: int(env, 'OPENAI_TIMEOUT_MS', 30000),
     reportEmailProvider: reportEmailProvider as Config['reportEmailProvider'],
