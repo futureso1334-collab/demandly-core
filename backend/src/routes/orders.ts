@@ -155,7 +155,7 @@ export async function orderRoutes(app: FastifyInstance, ctx: Ctx) {
     if (b.fulfilment === 'delivery' && !b.delivery_address?.trim()) {
       throw new AppError('BAD_REQUEST', 'delivery_address is required for delivery.');
     }
-    const customer = await ctx.db.query<{ phone: string }>('SELECT phone FROM users WHERE id=$1 AND role=\'customer\'', [customerId]);
+    const customer = await ctx.db.query<{ email: string | null }>('SELECT email FROM users WHERE id=$1 AND role=\'customer\'', [customerId]);
     if (!customer.rows[0]) throw new AppError('NOT_ALLOWED', 'Customer account is unavailable.');
     const cart = await ctx.db.query<{ retailer_id: string; items: { product_id: string; qty: number }[] }>(
       `SELECT c.retailer_id,coalesce(jsonb_agg(jsonb_build_object('product_id',i.product_id,'qty',i.quantity))
