@@ -41,7 +41,8 @@ Set these directly in Render/Vercel/Supabase secret settings. Do not commit valu
 - `PUBLIC_BASE_URL=https://demandly-core.onrender.com`.
 - `CORS_ORIGINS=https://demandly-core.vercel.app`.
 - `TRUST_PROXY=true`.
-- Existing operational settings as required: `DB_POOL_MAX`, `AUTH_RATE_LIMIT_PER_MINUTE`, `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `JOBS_INTERVAL_MS`.
+- `NODE_ENV=production`, `ALLOW_MOCK_PAYMENTS=false`.
+- Optional operational settings: `DB_POOL_MAX`, `AUTH_RATE_LIMIT_PER_MINUTE`, `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `SOLD_AT_MAX_FUTURE_SECONDS`, `SOLD_AT_MAX_AGE_DAYS`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_MS`.
 
 ### Deployment order
 1. Apply migration 028 in a non-production database and validate it using `demandly_api`.
