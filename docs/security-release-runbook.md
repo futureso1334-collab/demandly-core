@@ -15,7 +15,8 @@ This feature branch does not change production secrets or deploy production serv
 - `PUBLIC_BASE_URL`: public backend URL used for payment links.
 - `CORS_ORIGINS`: exact comma-separated allowed frontend origins.
 - `TRUST_PROXY=true`: only when running behind the trusted Render proxy.
-- Optional operational values: `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `AUTH_RATE_LIMIT_PER_MINUTE`, `JOBS_INTERVAL_MS`, `SOLD_AT_MAX_FUTURE_SECONDS`, `SOLD_AT_MAX_AGE_DAYS`.
+- Runtime mode: `NODE_ENV=production`, `ALLOW_MOCK_PAYMENTS=false`.
+- Optional operational values: `DB_POOL_MAX`, `ACCESS_TTL_SECONDS`, `REFRESH_TTL_DAYS`, `AUTH_RATE_LIMIT_PER_MINUTE`, `SOLD_AT_MAX_FUTURE_SECONDS`, `SOLD_AT_MAX_AGE_DAYS`, `OPENAI_MODEL`, `OPENAI_TIMEOUT_MS`.
 
 ## Security changes in this branch
 
