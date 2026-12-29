@@ -7,7 +7,7 @@ Evidence is limited to work actually committed or observed. This checklist does 
 | Wordmark SVG + secondary mark | DONE | `frontend/assets/logo/demandly-logo.svg`, `demandly-mark.svg`; Flutter `DemandlyLogo` and `DemandlyMark`. |
 | Web favicon + manifest | DONE | `frontend/web/favicon.svg`, `manifest.json`. PNG export bundle is attached to the delivery response. |
 | Old node assets in active repository tree | DONE | Superseded SVG and PNG files removed; branch tree contains no old favicon/icon file paths. |
-| Canva brand collateral | DONE | [Editable collateral kit](https://www.canva.com/d/8dTmfp_dF8U2l_c); approved SVG assets in active folder. Old uploads moved to an archive folder because the connector has no delete operation. |
+| Canva brand collateral | DONE | [Editable final outlined-wordmark collateral kit](https://www.canva.com/d/FMxQb7PYG1p_0Uj); approved SVG assets in active folder. Old uploads moved to an archive folder because the connector has no delete operation. |
 | Figma logo replacement | PENDING | Figma MCP Starter tool-call limit blocked edits; the existing Figma file has not been audited or updated. |
 | Quiet Precision theme foundation | DONE | Central `AppTheme`, semantic palette, radius/motion tokens, button/input/card/dialog/table/navigation themes and page transitions. |
 | All six roles use shared theme | DONE (foundation) | Admin, brand, retailer, partner, rider and customer continue to use the existing Material theme entry point. Individual visual regression is still pending. |
