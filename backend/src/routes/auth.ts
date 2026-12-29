@@ -51,6 +51,20 @@ const num = (v: unknown, name: string, lo: number, hi: number): number | null =>
 };
 
 export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
+function setSessionCookies(reply: any, ctx: Ctx, tokens: { token: string; refresh_token: string; expires_in: number }) {
+  const sameSite = ctx.cfg.nodeEnv === 'production' ? 'None; Secure' : 'Lax';
+  const access = `demandly_access=${encodeURIComponent(tokens.token)}; HttpOnly; SameSite=${sameSite}; Path=/api/v1; Max-Age=${tokens.expires_in}`;
+  const refresh = `demandly_refresh=${encodeURIComponent(tokens.refresh_token)}; HttpOnly; SameSite=${sameSite}; Path=/api/v1/auth; Max-Age=${ctx.cfg.refreshTtlSec}`;
+  reply.header('set-cookie', [access, refresh]);
+}
+
+function readRefreshCookie(req: any): string | null {
+  const raw = req.headers.cookie ?? '';
+  const item = raw.split(';').map((part: string) => part.trim()).find((part: string) => part.startsWith('demandly_refresh='));
+  return item ? decodeURIComponent(item.slice('demandly_refresh='.length)) : null;
+}
+
+
   const authConfigured = () => {
     if (ctx.cfg.jwtSecret.length < 32 || ctx.cfg.otpSecret.length < 32) {
       throw new AppError('NOT_CONFIGURED', 'Authentication is not configured yet.', 503);
@@ -98,7 +112,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/auth/email/verify', {
     schema: { body: { type: 'object', required: ['email','otp'], additionalProperties: false,
       properties: { email: { type: 'string', format: 'email', maxLength: 254 }, otp: { type: 'string', pattern: '^[0-9]{6}$' } } } },
-  }, async (req) => {
+  }, async (req, reply) => {
     authConfigured();
     const b = req.body as { email: string; otp: string };
     const email = b.email.trim().toLowerCase();
@@ -120,6 +134,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const u = await ctx.db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE lower(email)=lower($1)`, [email]);
     if (!u.rows[0]) return { token: null, user: null, signup_token: signJwt({ sub: email, typ: 'email_signup' }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, u.rows[0]));
+    setSessionCookies(reply, ctx, t);
     return { ...t, user: await withStatus(ctx.db, u.rows[0]) };
   });
 
@@ -148,7 +163,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post('/auth/google', {
     schema: { body: { type: 'object', required: ['code','redirect_uri','state'], additionalProperties: false,
       properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 }, state: { type: 'string', minLength: 32, maxLength: 200 } } } },
-  }, async (req) => {
+  }, async (req, reply) => {
     const googleProvider = ctx.googleOAuth;
     if (!googleProvider) throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     authConfigured();
@@ -166,14 +181,16 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!existing) return { token: null, user: null,
       signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
+    setSessionCookies(reply, ctx, t);
     return { ...t, user: await withStatus(ctx.db, existing) };
   });
 
   app.post('/auth/refresh', {
-    schema: { body: { type: 'object', required: ['refresh_token'], additionalProperties: false, properties: { refresh_token: { type: 'string', minLength: 20, maxLength: 200 } } } },
-  }, async (req) => {
+    schema: { body: { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', minLength: 20, maxLength: 200 } } } },
+  }, async (req, reply) => {
     authConfigured();
-    const { refresh_token } = req.body as { refresh_token: string };
+    const refresh_token = (req.body as { refresh_token?: string } | undefined)?.refresh_token ?? readRefreshCookie(req);
+    if (!refresh_token) throw new AppError('UNAUTHORIZED', 'Refresh session is missing.');
     const h = hashToken(refresh_token);
     const out = await ctx.db.tx(async (c) => {
       const used = await c.query<{ user_id: string }>(
@@ -187,14 +204,20 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       await ctx.db.query(`UPDATE sessions SET revoked_at = now() WHERE revoked_at IS NULL AND user_id IN (SELECT user_id FROM sessions WHERE token_hash = $1)`, [h]);
       throw new AppError('UNAUTHORIZED', 'Refresh token is invalid or expired.');
     }
+    setSessionCookies(reply, ctx, out);
     return out;
   });
 
   app.post('/auth/logout', {
-    schema: { body: { type: 'object', required: ['refresh_token'], additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 200 } } } },
-  }, async (req) => {
-    const { refresh_token } = req.body as { refresh_token: string };
+    schema: { body: { type: 'object', additionalProperties: false, properties: { refresh_token: { type: 'string', maxLength: 200 } } } },
+  }, async (req, reply) => {
+    const refresh_token = (req.body as { refresh_token?: string } | undefined)?.refresh_token ?? readRefreshCookie(req);
+    if (!refresh_token) throw new AppError('UNAUTHORIZED', 'Refresh session is missing.');
     await ctx.db.query('UPDATE sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL', [hashToken(refresh_token)]);
+    reply.header('set-cookie', [
+      'demandly_access=; HttpOnly; SameSite=None; Secure; Path=/api/v1; Max-Age=0',
+      'demandly_refresh=; HttpOnly; SameSite=None; Secure; Path=/api/v1/auth; Max-Age=0',
+    ]);
     return { ok: true };
   });
 
@@ -254,6 +277,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       if ((e as { code?: string }).code === '23505') throw new AppError('BAD_REQUEST', 'This email is already registered. Log in instead.', 409);
       throw e;
     });
+    setSessionCookies(reply, ctx, out.tokens);
     return reply.code(201).send({ ...out.tokens, user: { ...out.user, status: (out.profile as { status?: string } | null)?.status ?? (b.role === 'rider' ? 'pending' : 'approved') }, profile: out.profile });
   });
 }
