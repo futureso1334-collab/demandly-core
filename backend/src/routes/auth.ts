@@ -62,7 +62,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
       properties: { email: { type: 'string', format: 'email', maxLength: 254 } } } },
   }, async (req) => {
     authConfigured();
-    if ((!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail) && !ctx.cfg.otpDevMode) {
+    if (!ctx.emailOtp && !ctx.cfg.otpDevMode) {
       throw new AppError('NOT_CONFIGURED', 'Email OTP is not configured yet.', 503);
     }
     const email = (req.body as { email: string }).email.trim().toLowerCase();
@@ -91,15 +91,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     );
     if (ctx.cfg.otpDevMode) ctx.log.info(`[otp-dev] email OTP generated for ${email}: ${code}`);
     if (ctx.cfg.otpDevMode && (!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail)) return { ok: true, expires_in: 300, dev_otp: code };
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-      headers: { authorization: `Bearer ${ctx.cfg.resendApiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: ctx.cfg.reportFromEmail, to: [email], subject: 'Your Demandly sign-in code',
-        text: `Your Demandly verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
-      }),
-    });
-    if (!response.ok) throw new AppError('UPSTREAM_ERROR', 'Could not send the verification email.', 502);
+    if (ctx.emailOtp) await ctx.emailOtp.sendOtp(email, code);
     return { ok: true, expires_in: 300, ...(ctx.cfg.otpDevMode ? { dev_otp: code } : {}) };
   });
 
@@ -132,7 +124,7 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   app.get('/auth/google/start', async (req) => {
-    if (!ctx.cfg.googleClientId || !ctx.cfg.googleClientSecret) {
+    if (!ctx.googleOAuth) {
       throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     }
     const query = req.query as { redirect_uri?: string };
@@ -164,32 +156,16 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const b = req.body as { code: string; redirect_uri: string; state: string };
     const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
     if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code: b.code, client_id: ctx.cfg.googleClientId,
-        client_secret: ctx.cfg.googleClientSecret, redirect_uri: b.redirect_uri, grant_type: 'authorization_code' }),
-    });
-    if (!tokenRes.ok) throw new AppError('UNAUTHORIZED', 'Google authorization code was rejected.');
-    const token = await tokenRes.json() as { access_token?: string };
-    if (!token.access_token) throw new AppError('UNAUTHORIZED', 'Google did not return an access token.');
-    const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-      headers: { authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(10000),
-    });
-    if (!profileRes.ok) throw new AppError('UNAUTHORIZED', 'Could not verify the Google account.');
-    const profile = await profileRes.json() as { sub?: string; email?: string; email_verified?: boolean; name?: string };
-    if (!profile.sub || !profile.email || profile.email_verified !== true) {
-      throw new AppError('UNAUTHORIZED', 'Google account email is not verified.');
-    }
-    const email = profile.email.trim().toLowerCase();
+    const identity = await ctx.googleOAuth.exchangeCode(b.code, b.redirect_uri);
+    const email = identity.email;
     const existing = await ctx.db.tx(async (db) => {
-      const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [profile.sub,email]);
+      const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [identity.subject,email]);
       if (!r.rows[0]) return null;
       await db.query('UPDATE users SET google_sub=$1,email=COALESCE(email,$2) WHERE id=$3', [profile.sub,email,r.rows[0].id]);
       return r.rows[0];
     });
     if (!existing) return { token: null, user: null,
-      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: profile.sub, name: profile.name ?? '' }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
+      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: profile.sub, name: identity.name }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
     return { ...t, user: await withStatus(ctx.db, existing) };
   });
