@@ -53,13 +53,16 @@ test('every contract error code has an HTTP status', () => {
 
 const base = { DATABASE_URL: 'postgres://x', OPENAI_API_KEY: 'sk-test-only-not-a-real-key', JWT_SECRET: 'j'.repeat(40), OTP_SECRET: 'o'.repeat(40), RAZORPAY_KEY_ID: 'k', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w', WEBHOOK_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'), CORS_ORIGINS: 'https://demandly-core.vercel.app' };
 
-test('config: required secrets, no dev shortcuts in production', () => {
+test('config: auth providers are optional at boot; production payments remain explicit', () => {
   assert.equal(loadConfig(base).port, 3000);
-  assert.throws(() => loadConfig({ ...base, JWT_SECRET: undefined }), /JWT_SECRET/);
   assert.throws(() => loadConfig({ ...base, JWT_SECRET: 'short' }), /32/);
   assert.throws(() => loadConfig({ ...base, OTP_SECRET: base.JWT_SECRET }), /differ/);
-  assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production' }), /SMS_PROVIDER/);
-  assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', SMS_PROVIDER: 'http', SMS_HTTP_URL: 'u', SMS_HTTP_TOKEN: 't' }), /RAZORPAY_MODE/);
-  assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production', SMS_PROVIDER: 'http', SMS_HTTP_URL: 'u', SMS_HTTP_TOKEN: 't', RAZORPAY_MODE: 'live', DEV_FIXED_OTP: '123456' }), /DEV_FIXED_OTP/);
-  assert.ok(loadConfig({ ...base, NODE_ENV: 'production', SMS_PROVIDER: 'http', SMS_HTTP_URL: 'u', SMS_HTTP_TOKEN: 't', RAZORPAY_MODE: 'live' }));
+  const noAuth = loadConfig({ DATABASE_URL: 'postgres://x', NODE_ENV: 'test' });
+  assert.equal(noAuth.jwtSecret, '');
+  assert.equal(noAuth.otpSecret, '');
+  assert.equal(noAuth.googleClientId, '');
+  assert.equal(noAuth.googleClientSecret, '');
+  assert.throws(() => loadConfig({ ...base, NODE_ENV: 'production' }), /RAZORPAY_MODE/);
+  assert.ok(loadConfig({ ...base, NODE_ENV: 'production', RAZORPAY_MODE: 'live' }));
+  assert.equal(loadConfig({ ...base, NODE_ENV: 'production', RAZORPAY_MODE: 'live', OTP_DEV_MODE: 'true' }).otpDevMode, false);
 });
