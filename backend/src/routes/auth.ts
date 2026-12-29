@@ -149,14 +149,13 @@ export async function authRoutes(app: FastifyInstance, ctx: Ctx) {
     schema: { body: { type: 'object', required: ['code','redirect_uri','state'], additionalProperties: false,
       properties: { code: { type: 'string', minLength: 8, maxLength: 4096 }, redirect_uri: { type: 'string', format: 'uri', maxLength: 2048 }, state: { type: 'string', minLength: 32, maxLength: 200 } } } },
   }, async (req) => {
-    if (!ctx.cfg.googleClientId || !ctx.cfg.googleClientSecret) {
-      throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
-    }
+    const googleProvider = ctx.googleOAuth;
+    if (!googleProvider) throw new AppError('NOT_CONFIGURED', 'Google login not configured yet.', 503);
     authConfigured();
     const b = req.body as { code: string; redirect_uri: string; state: string };
     const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
     if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
-    const identity = await ctx.googleOAuth.exchangeCode(b.code, b.redirect_uri);
+    const identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
     const email = identity.email;
     const existing = await ctx.db.tx(async (db) => {
       const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [identity.subject,email]);
