@@ -2,7 +2,6 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app.js';
 import { loadConfig, type Config } from '../../src/config.js';
-import { MockSms } from '../../src/adapters/sms.js';
 import { MockRazorpay } from '../../src/adapters/razorpay.js';
 import { signJwt } from '../../src/crypto.js';
 import type { Ctx } from '../../src/context.js';
@@ -13,16 +12,16 @@ export const skip = DB_URL ? false : 'set TEST_DATABASE_URL (migrated DB, role i
 
 export const SECRETS = { JWT_SECRET: 'j'.repeat(40), OTP_SECRET: 'o'.repeat(40), RAZORPAY_WEBHOOK_SECRET: 'whsec_test' };
 
-export interface Harness { app: FastifyInstance; ctx: Ctx; cfg: Config; sms: MockSms; gw: MockRazorpay; close(): Promise<void> }
+export interface Harness { app: FastifyInstance; ctx: Ctx; cfg: Config; gw: MockRazorpay; close(): Promise<void> }
 
 export async function start(over: Record<string, string> = {}): Promise<Harness> {
   const cfg = loadConfig({
     NODE_ENV: 'test', DATABASE_URL: DB_URL, OPENAI_API_KEY: 'sk-test-only-not-a-real-key', ...SECRETS, RAZORPAY_KEY_ID: 'rzp_test', RAZORPAY_KEY_SECRET: 'secret',
-    DEV_FIXED_OTP: '', AUTH_RATE_LIMIT_PER_MINUTE: '0', ...over,
+    OTP_DEV_MODE: 'true', AUTH_RATE_LIMIT_PER_MINUTE: '0', ...over,
   });
-  const sms = new MockSms(); const gw = new MockRazorpay(cfg);
-  const { app, ctx } = await buildApp({ cfg, sms, gateway: gw });
-  return { app, ctx, cfg, sms, gw, close: () => app.close() };
+  const gw = new MockRazorpay(cfg);
+  const { app, ctx } = await buildApp({ cfg, gateway: gw });
+  return { app, ctx, cfg, gw, close: () => app.close() };
 }
 
 export const uuid = randomUUID;
@@ -34,17 +33,16 @@ export async function call(h: Harness, method: 'GET' | 'POST' | 'PATCH', url: st
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null, raw: res.body };
 }
 
-/** Full OTP login/registration, returns tokens. */
+/** Full email OTP login/registration, returns tokens. */
 export async function signup(h: Harness, role: 'brand' | 'retailer', n = 'Test') {
-  const ph = phone();
-  await call(h, 'POST', '/auth/otp', { body: { phone: ph } });
-  const code = /code is (\d{6})/.exec(h.sms.sent.filter((m) => m.phone === ph).at(-1)!.text)![1];
-  const v = await call(h, 'POST', '/auth/verify', { body: { phone: ph, otp: code } });
+  const email = `test-${uuid()}@example.com`;
+  const sent = await call(h, 'POST', '/auth/email/otp', { body: { email } });
+  const v = await call(h, 'POST', '/auth/email/verify', { body: { email, otp: sent.body.dev_otp } });
   const profile = role === 'brand'
     ? { name: `${n} Brand ${Date.now()}` }
     : { shop_name: `${n} Shop`, category: 'kirana', address: '12 Main Road', pincode: '500032' };
   const r = await call(h, 'POST', '/auth/register', { body: { signup_token: v.body.signup_token, name: n, role, language: 'en', profile } });
-  return { phone: ph, ...r.body, status: r.status } as { phone: string; token: string; refresh_token: string; user: { id: string }; profile: { id: string }; status: number };
+  return { email, ...r.body, status: r.status } as { email: string; token: string; refresh_token: string; user: { id: string }; profile: { id: string }; status: number };
 }
 
 /** An admin is created directly (admins are never self-registered) and given a token signed with the test secret. */
