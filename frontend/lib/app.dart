@@ -18,6 +18,8 @@ class DemandlyApp extends ConsumerWidget {
       title: 'Demandly',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(locale.code),
+      darkTheme: AppTheme.dark(locale.code),
+      themeMode: ThemeMode.system,
       routerConfig: router,
       locale: Locale(locale.code),
       localizationsDelegates: const [
