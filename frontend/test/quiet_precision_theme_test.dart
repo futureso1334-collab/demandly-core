@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../lib/core/theme/app_colors.dart';
 import '../lib/core/theme/app_theme.dart';
@@ -8,7 +7,6 @@ import '../lib/core/widgets/demandly_logo.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
   test('Quiet Precision light theme uses warm ivory and mineral teal', () {
     final theme = AppTheme.light('en');
     expect(theme.scaffoldBackgroundColor, AppColors.ivory);
