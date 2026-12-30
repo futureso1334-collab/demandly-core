@@ -5,7 +5,7 @@ import '../theme/app_radii.dart';
 
 enum AppButtonKind { primary, accent, outline }
 
-/// Large, full-width button (56 px high, radius 8). Accent uses charcoal text.
+/// Large, full-width pill button. Lime and amber labels use deep-green text.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
@@ -46,11 +46,11 @@ class AppButton extends StatelessWidget {
     switch (kind) {
       case AppButtonKind.primary:
         bg = AppColors.primary;
-        fg = Colors.white;
+        fg = AppColors.sand;
         break;
       case AppButtonKind.accent:
-        bg = AppColors.accent;
-        fg = AppColors.charcoal;
+        bg = AppColors.lime;
+        fg = AppColors.primary;
         break;
       case AppButtonKind.outline:
         bg = Colors.transparent;
