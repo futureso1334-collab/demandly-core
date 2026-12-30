@@ -47,8 +47,8 @@ export class ResendEmailOtpProvider implements OtpDeliveryProvider {
           .join(': ');
         if (raw) {
           providerMessage = raw
-            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
-            .replace(/Bearer\\s+\\S+/gi, 'Bearer [redacted]')
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+            .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
             .replace(/re_[A-Za-z0-9_]+/g, '[redacted]')
             .slice(0, 180);
         }
