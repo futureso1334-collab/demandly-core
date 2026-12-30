@@ -12,6 +12,7 @@ import '../../../core/widgets/app_skeleton.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/demandly_logo.dart';
 import '../../../core/i18n/locale_controller.dart';
+import 'customer_delivery_scene.dart';
 import '../auth/state/auth_controller.dart';
 
 class CustomerStoreScreen extends ConsumerStatefulWidget {
@@ -252,6 +253,22 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
     return '₹${(value / 100).toStringAsFixed(2)}';
   }
 
+  Widget _productImage(Map<String, dynamic> product, {double height = 112}) {
+    final raw = product['image_url'] ?? product['imageUrl'] ?? product['photo_url'];
+    final url = raw?.toString() ?? '';
+    final tag = 'customer-product-${product['product_id'] ?? product['id'] ?? product['name']}';
+    final image = url.startsWith('https://')
+        ? Image.network(url, width: double.infinity, height: height, fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Icon(Icons.inventory_2_rounded, size: 46, color: AppColors.primary))
+        : const Icon(Icons.inventory_2_rounded, size: 46, color: AppColors.primary);
+    return Hero(tag: tag, child: Container(
+      height: height, width: double.infinity,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(16)),
+      child: ClipRRect(borderRadius: BorderRadius.circular(16), child: image),
+    ));
+  }
+
   Widget _productCard(Map<String, dynamic> product) {
     final available = (product['available_quantity'] as num?)?.toInt() ?? 0;
     return AppCard(
@@ -260,15 +277,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            height: 112,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: AppColors.sand,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: const Icon(Icons.inventory_2_rounded, size: 46, color: AppColors.primary),
-          ),
+          _productImage(product),
           const SizedBox(height: 12),
           Text(product['name']?.toString() ?? 'Product',
             maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -312,9 +321,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
               Center(child: Container(width: 42, height: 4,
                 decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(9)))),
               const SizedBox(height: 22),
-              Container(height: 180, width: double.infinity,
-                decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(20)),
-                child: const Icon(Icons.inventory_2_rounded, size: 72, color: AppColors.primary)),
+              _productImage(product, height: 180),
               const SizedBox(height: 18),
               Text(product['name']?.toString() ?? 'Product', style: Theme.of(context).textTheme.headlineSmall),
               Text(product['brand_name']?.toString() ?? 'Verified brand'),
@@ -339,30 +346,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
       key: const PageStorageKey('customer-shop'),
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(isTelugu ? 'మీ ఇంటికి కావలసినవి' : 'Everyday essentials, closer to home',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.sand)),
-              const SizedBox(height: 8),
-              Text(isTelugu ? 'మీ దగ్గరలోని ధృవీకరించిన దుకాణాల నుంచి కొనండి.' : 'Shop verified products from trusted neighbourhood stores.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.sand.withValues(alpha: .86))),
-              const SizedBox(height: 18),
-              Row(children: [
-                const Icon(Icons.local_shipping_outlined, color: AppColors.lime),
-                const SizedBox(width: 8),
-                Text(isTelugu ? 'స్థానిక స్టాక్ · సురక్షిత చెక్అవుట్' : 'Local stock · Secure checkout',
-                  style: const TextStyle(color: AppColors.lime, fontWeight: FontWeight.w700)),
-              ]),
-            ],
-          ),
-        ),
+        CustomerDeliveryScene(isTelugu: isTelugu),
         const SizedBox(height: 22),
         Text(isTelugu ? 'మీ దుకాణాన్ని ఎంచుకోండి' : 'Choose your neighbourhood store',
           style: Theme.of(context).textTheme.titleLarge),
