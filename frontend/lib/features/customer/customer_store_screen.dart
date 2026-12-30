@@ -5,6 +5,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/app_chip.dart';
+import '../../../core/widgets/app_skeleton.dart';
+import '../../../core/widgets/app_toast.dart';
+import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/i18n/locale_controller.dart';
 import '../auth/state/auth_controller.dart';
 
 class CustomerStoreScreen extends ConsumerStatefulWidget {
@@ -28,6 +35,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
   String? _error;
   bool _loading = true;
   bool _busy = false;
+  int _tab = 0;
   final _address = TextEditingController();
 
   @override
@@ -241,237 +249,330 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
     return '₹${(value / 100).toStringAsFixed(2)}';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Demora Store'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh),
+  Widget _productCard(Map<String, dynamic> product) {
+    final available = (product['available_quantity'] as num?)?.toInt() ?? 0;
+    return AppCard(
+      padding: const EdgeInsets.all(14),
+      onTap: () => _showProduct(product),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 112,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: AppColors.sand,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Icon(Icons.inventory_2_rounded, size: 46, color: AppColors.primary),
           ),
-          IconButton(
-            tooltip: 'Sign out',
-            onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
-            icon: const Icon(Icons.logout),
+          const SizedBox(height: 12),
+          Text(product['name']?.toString() ?? 'Product',
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(product['brand_name']?.toString() ?? 'Verified brand',
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall),
+          const Spacer(),
+          Row(
+            children: [
+              Expanded(child: Text(_money(product['mrp_paise']),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+              IconButton.filledTonal(
+                tooltip: 'Add to cart',
+                onPressed: _busy || available <= 0 ? null : () => _saveCart(product),
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
           ),
+          AppChip(label: '$available available', selected: available > 0),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text('Shop verified local products',
-                style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 6),
-            Text('Live stock from approved Demora retailers.',
-                style: Theme.of(context).textTheme.bodyMedium),
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Card(
-                color: AppColors.sand,
-                child: ListTile(
-                  leading: const Icon(Icons.error_outline, color: AppColors.danger),
-                  title: Text(_error!),
-                ),
-              ),
-            ],
-            if (_loading) const LinearProgressIndicator(),
-            const SizedBox(height: 16),
-            Text('Choose a store', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              value: _retailers.any((r) => r['id']?.toString() == _retailerId)
-                  ? _retailerId
-                  : null,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'Select an approved retailer',
-              ),
-              items: _retailers.map((r) => DropdownMenuItem<String>(
-                value: r['id'].toString(),
-                child: Text('${r['shop_name']} · ${r['city'] ?? r['pincode'] ?? ''}'),
-              )).toList(),
-              onChanged: _busy ? null : _selectRetailer,
-            ),
-            const SizedBox(height: 16),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              child: _retailerId == null || _products.isEmpty
-                  ? Card(
-                      key: const ValueKey('empty-catalog'),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            const Icon(Icons.inventory_2_outlined, size: 42,
-                                color: AppColors.mutedText),
-                            const SizedBox(height: 10),
-                            Text(
-                              _retailerId == null
-                                  ? 'No approved stores with available stock yet.'
-                                  : 'This store has no available products right now.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : Column(
-                      key: ValueKey(_retailerId),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Available products',
-                            style: Theme.of(context).textTheme.titleMedium),
-                        const SizedBox(height: 8),
-                        for (final product in _products)
-                          Card(
-                            child: ListTile(
-                              leading: const CircleAvatar(
-                                backgroundColor: AppColors.sand,
-                                child: Icon(Icons.shopping_bag_outlined,
-                                    color: AppColors.primary),
-                              ),
-                              title: Text(product['name']?.toString() ?? ''),
-                              subtitle: Text(
-                                '${product['brand_name'] ?? ''} · ${product['available_quantity']} available',
-                              ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(_money(product['mrp_paise']),
-                                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                                  IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: _busy ? null : () => _saveCart(product),
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-            ),
-            const SizedBox(height: 16),
-            Text('Your cart (${_cart.length} items)',
-                style: Theme.of(context).textTheme.titleMedium),
-            if (_cart.isEmpty)
-              const Card(child: ListTile(
-                leading: Icon(Icons.shopping_cart_outlined),
-                title: Text('Your cart is empty'),
-              ))
-            else ...[
-              for (final item in _cart)
-                Card(
-                  child: ListTile(
-                    title: Text(item['name']?.toString() ?? ''),
-                    subtitle: Text('Qty: ${item['quantity']}'),
-                    trailing: Text(_money(item['line_total_paise'])),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                value: _fulfilment,
-                decoration: const InputDecoration(labelText: 'Fulfilment'),
-                items: const [
-                  DropdownMenuItem(value: 'delivery', child: Text('Home delivery')),
-                  DropdownMenuItem(value: 'pickup', child: Text('Store pickup')),
-                ],
-                onChanged: _busy ? null : (v) => setState(() => _fulfilment = v ?? 'delivery'),
-              ),
-              if (_fulfilment == 'delivery') ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _address,
-                  minLines: 2,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Delivery address',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: _busy ? null : _checkout,
-                icon: const Icon(Icons.lock_outline),
-                label: Text(_busy ? 'Please wait…' : 'Checkout'),
-              ),
-            ],
-            if (_orderId != null) ...[
+    );
+  }
+
+  void _showProduct(Map<String, dynamic> product) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: Container(width: 42, height: 4,
+                decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(9)))),
+              const SizedBox(height: 22),
+              Container(height: 180, width: double.infinity,
+                decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(20)),
+                child: const Icon(Icons.inventory_2_rounded, size: 72, color: AppColors.primary)),
               const SizedBox(height: 18),
-              Card(
-                color: AppColors.sand,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Order created',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      SelectableText(_orderId!),
-                      Text('Payment status: $_paymentStatus'),
-                      if (_paymentStatus == 'pending' && _paymentMode == 'live') ...[
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          onPressed: _busy ? null : _openPayment,
-                          icon: const Icon(Icons.open_in_new),
-                          label: const Text('Open secure Razorpay checkout'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : _load,
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Refresh payment status'),
-                        ),
-                      ],
-                      if (_paymentStatus == 'pending' && _paymentMode == 'mock') ...[
-                        const SizedBox(height: 12),
-                        const Text('Mock payment testing is enabled for this environment.'),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            OutlinedButton(
-                              onPressed: _busy ? null : () => _mockPayment('success'),
-                              child: const Text('Simulate success'),
-                            ),
-                            OutlinedButton(
-                              onPressed: _busy ? null : () => _mockPayment('failure'),
-                              child: const Text('Simulate failure'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+              Text(product['name']?.toString() ?? 'Product', style: Theme.of(context).textTheme.headlineSmall),
+              Text(product['brand_name']?.toString() ?? 'Verified brand'),
+              const SizedBox(height: 12),
+              Text(_money(product['mrp_paise']), style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text('Available quantity: ${product['available_quantity'] ?? 0}'),
+              const SizedBox(height: 18),
+              AppButton(label: 'Add to cart', onPressed: _busy ? null : () {
+                Navigator.pop(sheetContext);
+                _saveCart(product);
+              }),
             ],
-            const SizedBox(height: 20),
-            Text('Your orders', style: Theme.of(context).textTheme.titleMedium),
-            if (_orders.isEmpty)
-              const Card(child: ListTile(
-                leading: Icon(Icons.receipt_long_outlined),
-                title: Text('No orders yet'),
-              ))
-            else
-              for (final order in _orders)
-                Card(
-                  child: ListTile(
-                    title: Text('Order ${order['id']}'),
-                    subtitle: Text(
-                      '${order['status']} · payment ${order['payment_status'] ?? 'pending'} · ${order['fulfillment_status'] ?? 'awaiting payment'}',
-                    ),
-                    trailing: Text(_money(order['total_paise'])),
-                  ),
-                ),
-          ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _shopTab(bool isTelugu) {
+    return ListView(
+      key: const PageStorageKey('customer-shop'),
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(isTelugu ? 'మీ ఇంటికి కావలసినవి' : 'Everyday essentials, closer to home',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: AppColors.sand)),
+              const SizedBox(height: 8),
+              Text(isTelugu ? 'మీ దగ్గరలోని ధృవీకరించిన దుకాణాల నుంచి కొనండి.' : 'Shop verified products from trusted neighbourhood stores.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.sand.withValues(alpha: .86))),
+              const SizedBox(height: 18),
+              Row(children: [
+                const Icon(Icons.local_shipping_outlined, color: AppColors.lime),
+                const SizedBox(width: 8),
+                Text(isTelugu ? 'స్థానిక స్టాక్ · సురక్షిత చెక్అవుట్' : 'Local stock · Secure checkout',
+                  style: const TextStyle(color: AppColors.lime, fontWeight: FontWeight.w700)),
+              ]),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Text(isTelugu ? 'మీ దుకాణాన్ని ఎంచుకోండి' : 'Choose your neighbourhood store',
+          style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          value: _retailers.any((r) => r['id']?.toString() == _retailerId) ? _retailerId : null,
+          decoration: InputDecoration(
+            hintText: isTelugu ? 'ధృవీకరించిన దుకాణాన్ని ఎంచుకోండి' : 'Select an approved retailer',
+            prefixIcon: const Icon(Icons.storefront_outlined),
+          ),
+          items: _retailers.map((r) => DropdownMenuItem<String>(
+            value: r['id'].toString(),
+            child: Text('${r['shop_name']} · ${r['city'] ?? r['pincode'] ?? ''}'),
+          )).toList(),
+          onChanged: _busy ? null : _selectRetailer,
+        ),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: Text(isTelugu ? 'మీ కోసం ఎంపిక చేసినవి' : 'Picked for you',
+            style: Theme.of(context).textTheme.titleLarge)),
+          Text('${_products.length} items', style: Theme.of(context).textTheme.bodySmall),
+        ]),
+        const SizedBox(height: 12),
+        if (_loading && _products.isEmpty)
+          const Wrap(spacing: 12, runSpacing: 12, children: [
+            SizedBox(width: 160, height: 220, child: AppSkeleton(height: 220)),
+            SizedBox(width: 160, height: 220, child: AppSkeleton(height: 220)),
+          ])
+        else if (_retailerId == null || _products.isEmpty)
+          AppCard(child: Column(children: [
+            const Icon(Icons.store_mall_directory_outlined, size: 42),
+            const SizedBox(height: 10),
+            Text(isTelugu ? 'స్టాక్ ఉన్న దుకాణాన్ని ఎంచుకోండి.' : 'Choose a store to explore available products.',
+              textAlign: TextAlign.center),
+          ]))
+        else
+          LayoutBuilder(builder: (context, constraints) {
+            final columns = constraints.maxWidth > 760 ? 3 : constraints.maxWidth > 440 ? 2 : 2;
+            final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+            return Wrap(spacing: 12, runSpacing: 12,
+              children: _products.map((p) => SizedBox(width: width, height: 252, child: _productCard(p))).toList());
+          }),
+      ],
+    );
+  }
+
+  Widget _cartTab(bool isTelugu) {
+    final total = _cart.fold<int>(0, (sum, item) {
+      final value = item['line_total_paise'];
+      return sum + (value is num ? value.toInt() : int.tryParse('$value') ?? 0);
+    });
+    return ListView(
+      key: const PageStorageKey('customer-cart'),
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text(isTelugu ? 'మీ కార్ట్' : 'Your cart', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 14),
+        if (_cart.isEmpty)
+          AppCard(child: Column(children: [
+            const Icon(Icons.shopping_bag_outlined, size: 48),
+            const SizedBox(height: 10),
+            Text(isTelugu ? 'మీ కార్ట్ ఖాళీగా ఉంది' : 'Your cart is waiting for something good.',
+              style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 14),
+            AppButton(label: isTelugu ? 'షాపింగ్ కొనసాగించండి' : 'Continue shopping',
+              onPressed: () => setState(() => _tab = 0)),
+          ]))
+        else ...[
+          for (final item in _cart)
+            AppCard(padding: const EdgeInsets.all(14), child: Row(children: [
+              Container(width: 58, height: 58, decoration: BoxDecoration(color: AppColors.sand, borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.inventory_2_outlined)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item['name']?.toString() ?? 'Product', style: Theme.of(context).textTheme.titleMedium),
+                Text('Qty: ${item['quantity']}'),
+              ])),
+              Text(_money(item['line_total_paise']), style: Theme.of(context).textTheme.titleMedium),
+            ])),
+          const SizedBox(height: 10),
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(isTelugu ? 'డెలివరీ వివరాలు' : 'Delivery details', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _fulfilment,
+              decoration: InputDecoration(labelText: isTelugu ? 'ఆర్డర్ అందుకునే విధానం' : 'Fulfilment'),
+              items: [
+                DropdownMenuItem(value: 'delivery', child: Text(isTelugu ? 'హోమ్ డెలివరీ' : 'Home delivery')),
+                DropdownMenuItem(value: 'pickup', child: Text(isTelugu ? 'దుకాణం నుంచి తీసుకోండి' : 'Store pickup')),
+              ],
+              onChanged: _busy ? null : (v) => setState(() => _fulfilment = v ?? 'delivery'),
+            ),
+            if (_fulfilment == 'delivery') ...[
+              const SizedBox(height: 12),
+              TextField(controller: _address, minLines: 2, maxLines: 3,
+                decoration: InputDecoration(labelText: isTelugu ? 'డెలివరీ చిరునామా' : 'Delivery address',
+                  prefixIcon: const Icon(Icons.location_on_outlined))),
+            ],
+            const Divider(height: 28),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(isTelugu ? 'మొత్తం' : 'Total', style: Theme.of(context).textTheme.titleLarge),
+              Text(_money(total), style: Theme.of(context).textTheme.titleLarge),
+            ]),
+            const SizedBox(height: 16),
+            AppButton(label: _busy ? 'Please wait…' : (isTelugu ? 'చెక్అవుట్‌కు వెళ్లండి' : 'Continue to checkout'),
+              onPressed: _busy ? null : _checkout),
+          ])),
+        ],
+      ],
+    );
+  }
+
+  Widget _trackingTab(bool isTelugu) {
+    return ListView(
+      key: const PageStorageKey('customer-tracking'),
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text(isTelugu ? 'మీ ఆర్డర్లు' : 'Orders & tracking',
+          style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 12),
+        if (_orderId != null)
+          AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(isTelugu ? 'తాజా ఆర్డర్' : 'Latest order', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            SelectableText(_orderId!),
+            const SizedBox(height: 8),
+            AppChip(label: 'Payment: $_paymentStatus', selected: _paymentStatus == 'paid' || _paymentStatus == 'success'),
+            if (_paymentStatus == 'pending' && _paymentMode == 'mock') ...[
+              const SizedBox(height: 14),
+              const Text('Mock payment mode is enabled. No real Razorpay charge will be made.'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                AppButton(label: 'Simulate success', onPressed: _busy ? null : () => _mockPayment('success')),
+                AppButton.outline(label: 'Simulate failure', onPressed: _busy ? null : () => _mockPayment('failure')),
+              ]),
+            ],
+          ])),
+        if (_orders.isEmpty)
+          AppCard(child: Column(children: [
+            const Icon(Icons.receipt_long_outlined, size: 44),
+            const SizedBox(height: 8),
+            Text(isTelugu ? 'ఇంకా ఆర్డర్లు లేవు' : 'Your orders will appear here.',
+              textAlign: TextAlign.center),
+          ]))
+        else
+          for (final order in _orders)
+            AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(child: Text('Order ${order['id']}', style: Theme.of(context).textTheme.titleMedium)),
+                Text(_money(order['total_paise']), style: Theme.of(context).textTheme.titleMedium),
+              ]),
+              const SizedBox(height: 8),
+              AppChip(label: '${order['status'] ?? 'pending'}', selected: order['status'] == 'delivered'),
+              const SizedBox(height: 6),
+              Text('Payment: ${order['payment_status'] ?? 'pending'} · Delivery: ${order['fulfillment_status'] ?? 'pending'}'),
+            ])),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(onPressed: _busy ? null : _load,
+          icon: const Icon(Icons.refresh), label: Text(isTelugu ? 'స్థితిని రిఫ్రెష్ చేయండి' : 'Refresh tracking')),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = ref.watch(localeControllerProvider);
+    final isTelugu = locale.code == 'te';
+    final titles = isTelugu ? ['షాప్', 'కార్ట్', 'ట్రాకింగ్'] : ['Shop', 'Cart', 'Tracking'];
+    return Scaffold(
+      appBar: AppBar(
+        title: const DemoraLogo(size: 34, onDark: true),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Language',
+            icon: const Icon(Icons.language_rounded),
+            onSelected: (code) => ref.read(localeControllerProvider.notifier).select(code),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'te', child: Text('తెలుగు')),
+              PopupMenuItem(value: 'hi', child: Text('हिन्दी')),
+              PopupMenuItem(value: 'en', child: Text('English')),
+            ],
+          ),
+          IconButton(tooltip: 'Refresh', onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh)),
+          IconButton(tooltip: 'Sign out', onPressed: () => ref.read(authControllerProvider.notifier).signOut(),
+            icon: const Icon(Icons.logout)),
+        ],
+      ),
+      body: Column(children: [
+        if (_error != null)
+          Material(color: AppColors.danger, child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              const Icon(Icons.error_outline, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(child: Text(_error!, style: const TextStyle(color: Colors.white))),
+              IconButton(onPressed: () => setState(() => _error = null),
+                icon: const Icon(Icons.close, color: Colors.white)),
+            ]),
+          )),
+        if (_busy) const LinearProgressIndicator(minHeight: 2),
+        Expanded(child: IndexedStack(index: _tab, children: [
+          _shopTab(isTelugu),
+          _cartTab(isTelugu),
+          _trackingTab(isTelugu),
+        ])),
+      ]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.storefront_outlined), selectedIcon: const Icon(Icons.storefront), label: titles[0]),
+          NavigationDestination(icon: const Icon(Icons.shopping_bag_outlined), selectedIcon: const Icon(Icons.shopping_bag), label: '${titles[1]} ${_cart.length}'),
+          NavigationDestination(icon: const Icon(Icons.local_shipping_outlined), selectedIcon: const Icon(Icons.local_shipping), label: titles[2]),
+        ],
       ),
     );
   }
