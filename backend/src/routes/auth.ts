@@ -112,8 +112,10 @@ function readRefreshCookie(req: any): string | null {
       try {
         await ctx.emailOtp.sendOtp(email, code);
       } catch (error) {
-        ctx.log.warn(`Email OTP provider failed: ${error instanceof Error ? error.message : 'unknown provider error'}`);
-        throw error;
+        const diagnostic = error instanceof Error ? error.message : 'unknown provider error';
+        // Keep provider diagnostics in server logs; never expose provider details to the client.
+        ctx.log.warn(`Email OTP provider failed: ${diagnostic.slice(0, 300)}`);
+        throw new AppError('UPSTREAM_ERROR', 'Email delivery is temporarily unavailable.', 502);
       }
     }
     return { ok: true, expires_in: 300, ...(ctx.cfg.otpDevMode ? { dev_otp: code } : {}) };
@@ -187,7 +189,18 @@ function readRefreshCookie(req: any): string | null {
     if (!allowedOrigins.includes(callbackOrigin)) throw new AppError('BAD_REQUEST', 'Google redirect URI origin is not allowed.');
     const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
     if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
-    const identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
+    req.log.info({ event: 'google_oauth_exchange_started' }, 'Google OAuth callback received');
+    let identity;
+    try {
+      identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
+    } catch (error) {
+      const diagnostic = error instanceof AppError
+        ? error.code
+        : error instanceof Error ? error.name : 'unknown';
+      req.log.warn({ event: 'google_oauth_exchange_failed', diagnostic },
+        'Google OAuth code exchange failed');
+      throw error;
+    }
     const email = identity.email;
     const existing = await ctx.db.tx(async (db) => {
       const r = await db.query<UserRow>(`SELECT ${USER_COLS} FROM users WHERE google_sub=$1 OR lower(email)=lower($2) LIMIT 1 FOR UPDATE`, [identity.subject,email]);
@@ -195,11 +208,17 @@ function readRefreshCookie(req: any): string | null {
       await db.query('UPDATE users SET google_sub=$1,email=COALESCE(email,$2) WHERE id=$3', [identity.subject,email,r.rows[0].id]);
       return r.rows[0];
     });
-    if (!existing) return { token: null, user: null,
-      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name, ...(b.expected_role ? { expected_role: b.expected_role } : {}) }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec), email };
+    if (!existing) {
+      req.log.info({ event: 'google_oauth_new_user_requires_registration' },
+        'Google identity verified; registration is required');
+      return { token: null, user: null,
+        signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name, ...(b.expected_role ? { expected_role: b.expected_role } : {}) }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec), email };
+    }
     if (b.expected_role && existing.role !== b.expected_role) throw new AppError('NOT_ALLOWED', 'This account cannot sign in to this portal.', 403);
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
     setSessionCookies(reply, ctx, t);
+    req.log.info({ event: 'google_oauth_session_created', role: existing.role },
+      'Google OAuth session created');
     return { ...t, user: await withStatus(ctx.db, existing) };
   });
 
