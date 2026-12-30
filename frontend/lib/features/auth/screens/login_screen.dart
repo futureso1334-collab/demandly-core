@@ -196,7 +196,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Text.rich(
                           TextSpan(
                             style: GoogleFonts.poppins(color: const Color(0xFF516158), fontSize: 11.5, height: 1.5),
-                            children: const [
+                            children: [
                               TextSpan(text: s.t('login.terms_prefix')),
                               TextSpan(text: s.t('login.terms')),
                               TextSpan(text: s.t('login.and')),
