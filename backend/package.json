@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "fastify": "^5.2.0",
+    "nodemailer": "^7.0.10",
     "pg": "^8.13.0"
   },
   "devDependencies": {
