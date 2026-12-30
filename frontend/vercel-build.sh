@@ -25,7 +25,7 @@ flutter --version
 flutter config --enable-web
 flutter pub get
 echo "Starting Flutter Web release build..."
-flutter build web --release --no-pub \
+flutter build web --release --no-pub --no-wasm-dry-run \
   --dart-define=API_MODE=real \
   --dart-define=API_BASE_URL=https://demandly-core.onrender.com/api/v1
 
