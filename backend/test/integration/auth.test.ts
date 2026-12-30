@@ -27,6 +27,30 @@ test('wrong email OTP is rejected and a verified existing user receives a token'
   assert.equal(good.body.user.id, s.user.id);
 });
 
+test('portal-scoped email verification rejects an existing account with the wrong role', { skip }, async () => {
+  const s = await signup(h, 'brand');
+  const sent = await call(h, 'POST', '/auth/email/otp', { body: { email: s.email } });
+  const denied = await call(h, 'POST', '/auth/email/verify', {
+    body: { email: s.email, otp: sent.body.dev_otp, expected_role: 'customer' },
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error.code, 'NOT_ALLOWED');
+});
+
+test('portal-scoped signup token cannot register a different role', { skip }, async () => {
+  const email = `portal-${uuid()}@example.com`;
+  const sent = await call(h, 'POST', '/auth/email/otp', { body: { email } });
+  const verified = await call(h, 'POST', '/auth/email/verify', {
+    body: { email, otp: sent.body.dev_otp, expected_role: 'customer' },
+  });
+  assert.ok(verified.body.signup_token);
+  const denied = await call(h, 'POST', '/auth/register', {
+    body: { signup_token: verified.body.signup_token, name: 'Wrong Portal', role: 'brand', language: 'te', profile: { name: 'Brand' } },
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error.code, 'NOT_ALLOWED');
+});
+
 test('email OTP is single-use, expires, and rate-limits by email and IP', { skip }, async () => {
   const email = `limit-${uuid()}@example.com`;
   const sent = await call(h, 'POST', '/auth/email/otp', { body: { email } });
@@ -65,6 +89,7 @@ test('Google OAuth exchanges code server-side and returns a signup token for a n
     const r = await call(google, 'POST', '/auth/google', { body: { code: 'authorization-code-123', redirect_uri: 'https://demandly-core.vercel.app/auth/callback', state: started.body.state } });
     assert.equal(r.status, 200);
     assert.ok(r.body.signup_token);
+    assert.equal(r.body.email?.endsWith('@example.com'), true);
     assert.equal(calls, 2);
   } finally { await google.close(); globalThis.fetch = original; }
 });
