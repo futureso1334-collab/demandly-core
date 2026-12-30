@@ -4,62 +4,50 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 import 'app_radii.dart';
 
-/// Poppins SemiBold for headings, Inter for body and numbers.
-/// Telugu and Hindi have no glyphs in Poppins/Inter, so for those languages
-/// the matching Noto Sans family is used for everything.
+/// Shared Demora theme: Anton display, Inter body, Noto Sans Telugu for Telugu.
 class AppTheme {
   AppTheme._();
 
   static TextTheme _textTheme(String languageCode) {
-    TextTheme base;
-    TextStyle Function({TextStyle? textStyle, FontWeight? fontWeight})
-        heading;
-    switch (languageCode) {
-      case 'te':
-        base = GoogleFonts.notoSansTeluguTextTheme();
-        heading = GoogleFonts.notoSansTelugu;
-        break;
-      case 'hi':
-        base = GoogleFonts.notoSansDevanagariTextTheme();
-        heading = GoogleFonts.notoSansDevanagari;
-        break;
-      default:
-        base = GoogleFonts.interTextTheme();
-        heading = GoogleFonts.poppins;
-    }
-    TextStyle h(TextStyle? s) =>
-        heading(textStyle: s, fontWeight: FontWeight.w600);
-    return base
-        .copyWith(
-          displayLarge: h(base.displayLarge),
-          displayMedium: h(base.displayMedium),
-          displaySmall: h(base.displaySmall),
-          headlineLarge: h(base.headlineLarge),
-          headlineMedium: h(base.headlineMedium),
-          headlineSmall: h(base.headlineSmall),
-          titleLarge: h(base.titleLarge),
-          titleMedium: h(base.titleMedium),
-        )
-        .apply(bodyColor: AppColors.charcoal, displayColor: AppColors.charcoal);
+    final body = languageCode == 'te'
+        ? GoogleFonts.notoSansTeluguTextTheme()
+        : languageCode == 'hi'
+            ? GoogleFonts.notoSansDevanagariTextTheme()
+            : GoogleFonts.interTextTheme();
+    final display = languageCode == 'te'
+        ? GoogleFonts.notoSansTelugu
+        : languageCode == 'hi'
+            ? GoogleFonts.notoSansDevanagari
+            : GoogleFonts.anton;
+    TextStyle d(TextStyle? style) =>
+        display(textStyle: style, fontWeight: FontWeight.w400);
+    return body.copyWith(
+      displayLarge: d(body.displayLarge),
+      displayMedium: d(body.displayMedium),
+      displaySmall: d(body.displaySmall),
+      headlineLarge: d(body.headlineLarge),
+      headlineMedium: d(body.headlineMedium),
+      headlineSmall: d(body.headlineSmall),
+    ).apply(bodyColor: AppColors.primary, displayColor: AppColors.primary);
   }
 
   static ThemeData light(String languageCode) {
     final text = _textTheme(languageCode);
     const scheme = ColorScheme.light(
       primary: AppColors.primary,
-      onPrimary: Colors.white,
-      secondary: AppColors.accent,
-      onSecondary: AppColors.charcoal, // charcoal on orange, not white
-      tertiary: AppColors.sand,
-      onTertiary: AppColors.charcoal,
+      onPrimary: AppColors.sand,
+      secondary: AppColors.lime,
+      onSecondary: AppColors.primary,
+      tertiary: AppColors.amber,
+      onTertiary: AppColors.primary,
       error: AppColors.danger,
       onError: Colors.white,
       surface: AppColors.surface,
-      onSurface: AppColors.charcoal,
+      onSurface: AppColors.primary,
     );
-    final inputBorder = OutlineInputBorder(
-      borderRadius: AppRadii.buttonRadius,
-      borderSide: const BorderSide(color: AppColors.border, width: 1.5),
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: AppRadii.fieldRadius,
+      borderSide: const BorderSide(color: AppColors.border, width: 1.2),
     );
     return ThemeData(
       useMaterial3: true,
@@ -68,11 +56,11 @@ class AppTheme {
       textTheme: text,
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.sand,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: text.titleLarge?.copyWith(color: Colors.white),
-        iconTheme: const IconThemeData(color: Colors.white, size: 26),
+        titleTextStyle: text.titleLarge?.copyWith(color: AppColors.sand),
+        iconTheme: const IconThemeData(color: AppColors.sand, size: 25),
       ),
       cardTheme: const CardThemeData(
         color: AppColors.surface,
@@ -83,32 +71,34 @@ class AppTheme {
           side: BorderSide(color: AppColors.border),
         ),
       ),
-      iconTheme: const IconThemeData(color: AppColors.charcoal, size: 26),
+      iconTheme: const IconThemeData(color: AppColors.primary, size: 25),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        border: inputBorder,
-        enabledBorder: inputBorder,
-        focusedBorder: inputBorder.copyWith(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+        border: fieldBorder,
+        enabledBorder: fieldBorder,
+        focusedBorder: fieldBorder.copyWith(
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
-        errorBorder: inputBorder.copyWith(
+        errorBorder: fieldBorder.copyWith(
           borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
         ),
-        focusedErrorBorder: inputBorder.copyWith(
+        focusedErrorBorder: fieldBorder.copyWith(
           borderSide: const BorderSide(color: AppColors.danger, width: 2),
         ),
         errorStyle: const TextStyle(color: AppColors.danger, fontSize: 14),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AppColors.charcoal,
-        contentTextStyle: text.bodyLarge?.copyWith(color: Colors.white),
+        backgroundColor: AppColors.primary,
+        contentTextStyle: text.bodyLarge?.copyWith(color: AppColors.sand),
         behavior: SnackBarBehavior.floating,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadii.buttonRadius),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadii.cardRadius),
       ),
       dividerTheme: const DividerThemeData(color: AppColors.border, space: 1),
+      focusColor: AppColors.lime.withValues(alpha: .24),
+      splashColor: AppColors.lime.withValues(alpha: .12),
+      highlightColor: AppColors.lime.withValues(alpha: .08),
     );
   }
 }
