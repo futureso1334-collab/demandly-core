@@ -1,7 +1,7 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+RUN npm install
 COPY tsconfig.json ./
 COPY src ./src
 RUN npx tsc -p tsconfig.json --rootDir . --outDir dist --noEmit false && test -f dist/src/server.js
@@ -10,7 +10,7 @@ FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi
+RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
 RUN mkdir -p /app/private-storage && chown -R node:node /app/private-storage
 USER node
