@@ -18,10 +18,6 @@ class AuthController extends Notifier<AuthState> {
     return const AuthState.unknown();
   }
 
-  /// "+91" + the 10 digits typed by the person.
-  static String toE164(String tenDigits) =>
-      '${AppConfig.defaultCountryCode}$tenDigits';
-
   /// Called once from the splash screen.
   Future<void> bootstrap() async {
     final repo = ref.read(authRepositoryProvider);
@@ -46,32 +42,47 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// Throws [ApiException] for the screen to show.
-  Future<void> requestOtp(String tenDigits) async {
-    final phone = toE164(tenDigits);
-    await ref.read(authRepositoryProvider).requestOtp(phone);
-    state = AuthState(status: AuthStatus.unauthenticated, pendingPhone: phone);
+  Future<void> requestOtp(String email) async {
+    final normalized = email.trim().toLowerCase();
+    await ref.read(authRepositoryProvider).requestOtp(normalized);
+    state = AuthState(status: AuthStatus.unauthenticated, pendingEmail: normalized);
   }
 
   Future<void> resendOtp() async {
-    final phone = state.pendingPhone;
-    if (phone == null) return;
-    await ref.read(authRepositoryProvider).requestOtp(phone);
+    final email = state.pendingEmail;
+    if (email == null) return;
+    await ref.read(authRepositoryProvider).requestOtp(email);
   }
 
   Future<void> verifyOtp(String otp) async {
-    final phone = state.pendingPhone;
-    if (phone == null) {
-      throw const ApiException('BAD_REQUEST', 'No phone');
+    final email = state.pendingEmail;
+    if (email == null) {
+      throw const ApiException('BAD_REQUEST', 'No email');
     }
-    final result = await ref.read(authRepositoryProvider).verifyOtp(phone, otp);
+    final result = await ref.read(authRepositoryProvider).verifyOtp(email, otp);
     if (result.user != null) {
       state = AuthState(status: AuthStatus.authenticated, user: result.user);
     } else {
       state = AuthState(
         status: AuthStatus.needsRegistration,
-        pendingPhone: phone,
+        pendingEmail: email,
         signupToken: result.signupToken,
       );
+    }
+  }
+
+  Future<void> completeGoogleSignIn({
+    required String code,
+    required String redirectUri,
+    required String oauthState,
+  }) async {
+    final result = await ref.read(authRepositoryProvider).completeGoogleSignIn(
+      code: code, redirectUri: redirectUri, state: oauthState);
+    if (result.user != null) {
+      state = AuthState(status: AuthStatus.authenticated, user: result.user);
+    } else {
+      state = AuthState(status: AuthStatus.needsRegistration,
+        pendingEmail: result.email, signupToken: result.signupToken);
     }
   }
 
