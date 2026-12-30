@@ -1,23 +1,27 @@
 import type { Config } from '../config.js';
 import { AppError } from '../errors.js';
+import { createSmtpTransport } from '../adapters/smtp.js';
 
-export interface OtpDeliveryProvider {
-  readonly channel: string;
-  sendOtp(email: string, code: string): Promise<void>;
+export interface OtpDeliveryProvider { readonly channel: string; sendOtp(email: string, code: string): Promise<void>; }
+export interface VerifiedOAuthIdentity { subject: string; email: string; name: string; }
+export interface OAuthIdentityProvider { readonly name: string; exchangeCode(code: string, redirectUri: string): Promise<VerifiedOAuthIdentity>; }
+
+export class SmtpEmailOtpProvider implements OtpDeliveryProvider {
+  readonly channel = 'email';
+  private readonly transport;
+  constructor(private readonly cfg: Config) { this.transport = createSmtpTransport(cfg); }
+  async sendOtp(email: string, code: string): Promise<void> {
+    try {
+      await this.transport.sendMail({
+        from: this.cfg.emailFrom, to: email, subject: 'Your Demora sign-in code',
+        text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'SMTP delivery failed';
+      throw new AppError('UPSTREAM_ERROR', `SMTP email delivery failed: ${message.slice(0, 240)}`, 502);
+    }
+  }
 }
-
-export interface VerifiedOAuthIdentity {
-  subject: string;
-  email: string;
-  name: string;
-}
-
-export interface OAuthIdentityProvider {
-  readonly name: string;
-  exchangeCode(code: string, redirectUri: string): Promise<VerifiedOAuthIdentity>;
-}
-
-/** Channel boundary: WhatsApp OTP can implement OtpDeliveryProvider without changing auth routes. */
 export class ResendEmailOtpProvider implements OtpDeliveryProvider {
   readonly channel = 'email';
   constructor(private readonly apiKey: string, private readonly from: string) {}
@@ -25,25 +29,17 @@ export class ResendEmailOtpProvider implements OtpDeliveryProvider {
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        from: this.from, to: [email], subject: 'Your Demora sign-in code',
-        text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
-      }),
+      body: JSON.stringify({ from: this.from, to: [email], subject: 'Your Demora sign-in code',
+        text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.` }),
     });
-    if (!response.ok) {
-      let detail = '';
-      try {
-        const payload = await response.json() as { message?: string; name?: string };
-        detail = [payload.name, payload.message].filter(Boolean).join(': ').slice(0, 300);
-      } catch {
-        detail = (await response.text().catch(() => '')).slice(0, 300);
-      }
-      throw new AppError('UPSTREAM_ERROR',
-        `Resend rejected email delivery (HTTP ${response.status})${detail ? `: ${detail}` : ''}.`, 502);
-    }
+    if (!response.ok) throw new AppError('UPSTREAM_ERROR', `Resend rejected email delivery (HTTP ${response.status}).`, 502);
   }
 }
-
+export function createEmailOtpProvider(cfg: Config): OtpDeliveryProvider | null {
+  if (cfg.emailProvider === 'smtp') return new SmtpEmailOtpProvider(cfg);
+  if (cfg.emailProvider === 'resend' && cfg.resendApiKey && cfg.emailFrom) return new ResendEmailOtpProvider(cfg.resendApiKey, cfg.emailFrom);
+  return null;
+}
 export class GoogleOAuthProvider implements OAuthIdentityProvider {
   readonly name = 'google';
   constructor(private readonly clientId: string, private readonly clientSecret: string) {}
@@ -61,18 +57,10 @@ export class GoogleOAuthProvider implements OAuthIdentityProvider {
     });
     if (!profileRes.ok) throw new AppError('UNAUTHORIZED', 'Could not verify the Google account.');
     const profile = await profileRes.json() as { sub?: string; email?: string; email_verified?: boolean; name?: string };
-    if (!profile.sub || !profile.email || profile.email_verified !== true) {
-      throw new AppError('UNAUTHORIZED', 'Google account email is not verified.');
-    }
+    if (!profile.sub || !profile.email || profile.email_verified !== true) throw new AppError('UNAUTHORIZED', 'Google account email is not verified.');
     return { subject: profile.sub, email: profile.email.trim().toLowerCase(), name: profile.name ?? '' };
   }
 }
-
-export function createEmailOtpProvider(cfg: Config): OtpDeliveryProvider | null {
-  return cfg.resendApiKey && cfg.reportFromEmail
-    ? new ResendEmailOtpProvider(cfg.resendApiKey, cfg.reportFromEmail) : null;
-}
 export function createGoogleOAuthProvider(cfg: Config): OAuthIdentityProvider | null {
-  return cfg.googleClientId && cfg.googleClientSecret
-    ? new GoogleOAuthProvider(cfg.googleClientId, cfg.googleClientSecret) : null;
+  return cfg.googleClientId && cfg.googleClientSecret ? new GoogleOAuthProvider(cfg.googleClientId, cfg.googleClientSecret) : null;
 }
