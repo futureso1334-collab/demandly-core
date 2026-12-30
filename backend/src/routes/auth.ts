@@ -190,7 +190,7 @@ function readRefreshCookie(req: any): string | null {
     const consumedState = await ctx.db.query('DELETE FROM google_oauth_states WHERE state_hash=$1 AND expires_at>now() RETURNING state_hash', [hashToken(b.state)]);
     if (!consumedState.rowCount) throw new AppError('UNAUTHORIZED', 'Google login state is invalid or expired.');
     req.log.info({ event: 'google_oauth_exchange_started' }, 'Google OAuth callback received');
-    let identity;
+    let identity: Awaited<ReturnType<typeof googleProvider.exchangeCode>>;
     try {
       identity = await googleProvider.exchangeCode(b.code, b.redirect_uri);
     } catch (error) {
