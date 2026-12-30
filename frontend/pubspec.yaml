@@ -1,4 +1,4 @@
-name: demora
+name: demandly
 description: Demora - stock moves where demand lives. Flutter frontend (Android, iOS, web).
 publish_to: "none"
 version: 0.1.0+1
