@@ -50,8 +50,8 @@ jobs:
         shell: bash
         run: |
           curl -fsS --max-time 20 https://demandly-core-frontend.vercel.app/ -o /tmp/demora.html
-          grep -q 'flutter_bootstrap.js' /tmp/demandly.html
+          grep -q 'flutter_bootstrap.js' /tmp/demora.html
           curl -fsS --max-time 20 https://demandly-core-frontend.vercel.app/main.dart.js -o /tmp/demora.js
-          grep -q 'https://demandly-core.onrender.com/api/v1' /tmp/demandly.js
-          ! grep -q 'localhost:3000' /tmp/demandly.js
+          grep -q 'https://demandly-core.onrender.com/api/v1' /tmp/demora.js
+          ! grep -q 'localhost:3000' /tmp/demora.js
           echo "PASS Vercel serves Flutter and points to the production Render API"
