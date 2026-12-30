@@ -5,7 +5,7 @@ enum AuthStatus {
   unknown,
   unauthenticated,
 
-  /// OTP verified but the phone has no account yet.
+  /// OTP verified but the email has no account yet.
   needsRegistration,
   authenticated,
 }
@@ -23,7 +23,7 @@ class AuthState {
   final AuthStatus status;
   final AppUser? user;
 
-  /// Phone the OTP was sent to (E.164).
+  /// Email address the OTP was sent to.
   final String? pendingEmail;
   final String? signupToken;
 
