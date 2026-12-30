@@ -9,7 +9,7 @@ class Routes {
   static const otp = '/otp';
   static const register = '/register';
   static const pending = '/pending';
-  static const home = '/home';
+  static const home = '/';
 }
 
 /// Pure function so it can be unit tested. Returns null to stay on [location].
