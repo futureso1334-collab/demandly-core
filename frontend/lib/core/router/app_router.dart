@@ -13,6 +13,7 @@ import '../../features/retailer/screens/retailer_shell.dart';
 import '../../features/brand/screens/brand_workspace_screen.dart';
 import '../../features/roles/screens/role_portal.dart';
 import '../../features/customer/customer_store_screen.dart';
+import '../../features/customer/customer_access_denied_screen.dart';
 import '../../features/roles/screens/role_workspace_screen.dart';
 import '../../features/auth/state/auth_controller.dart';
 import '../i18n/locale_controller.dart';
@@ -55,10 +56,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         if (user?.role.name == 'retailer') return const RetailerShell();
         if (user?.role.name == 'brand') return const BrandWorkspaceScreen();
         if (user?.role.name == 'customer') return const CustomerStoreScreen();
-        if (user != null && ['admin','partner','rider'].contains(user.role.name)) {
-          return RoleWorkspaceScreen(role: user.role.name);
-        }
-        if (user != null) return RolePortalScreen(role: user.role.name);
+        if (user != null) return PortalAccessDeniedScreen(role: user.role.name);
         return const LandingScreen();
       }),
     ],
