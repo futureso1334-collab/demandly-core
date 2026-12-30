@@ -71,13 +71,18 @@ type ResolvedRecipients = {
   bcc: string[];
 };
 
-/** Enqueue and deliver tenant-scoped daily/weekly email reports via Resend. */
+/** Enqueue and deliver tenant-scoped daily/weekly email reports via the configured provider. */
 export async function processScheduledReports(
   ctx: import('../context.js').Ctx,
   limit = 5,
 ) {
   const provider = createReportEmailProvider({
     provider: ctx.cfg.reportEmailProvider,
+    smtpHost: ctx.cfg.smtpHost,
+    smtpPort: ctx.cfg.smtpPort,
+    smtpUser: ctx.cfg.smtpUser,
+    smtpPass: ctx.cfg.smtpPass,
+    emailFrom: ctx.cfg.emailFrom,
     resendApiKey: ctx.cfg.resendApiKey,
     resendFrom: ctx.cfg.reportFromEmail,
     resendReplyTo: ctx.cfg.reportReplyTo || undefined,
@@ -87,7 +92,7 @@ export async function processScheduledReports(
     await ctx.db.query(`
       UPDATE agent_report_deliveries
       SET status='not_configured',
-          last_error='Resend report email configuration is missing',
+          last_error='Outbound email provider configuration is missing',
           updated_at=now()
       WHERE status IN ('queued','failed')
         AND attempts < 5
@@ -95,7 +100,7 @@ export async function processScheduledReports(
     `);
 
     ctx.log.warn(
-      'Report email NOT_CONFIGURED: configure RESEND_API_KEY and REPORT_FROM_EMAIL',
+      'Report email NOT_CONFIGURED: configure EMAIL_PROVIDER and its required credentials',
     );
 
     return { queued: 0, sent: 0, status: 'NOT_CONFIGURED' as const };
