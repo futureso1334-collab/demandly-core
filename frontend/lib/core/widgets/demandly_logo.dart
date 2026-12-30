@@ -7,56 +7,53 @@ import '../theme/app_colors.dart';
 String _hex(Color c) =>
     '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
-/// The Demora mark: three connected flowing lines forming a 'D', with a
-/// small loop at the tail for continuous replenishment. Same geometry as
-/// assets/logo/demandly_mark.svg.
+/// D-shaped delivery route with a lime stop marker and return arrow.
 String demandlyMarkSvg(Color color) => '''
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="${_hex(color)}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-<path d="M12 104 C12 96 22 94 25 100 C27 105 22 109 18 107"/>
-<path d="M25 100 V38 C25 26 32 17 44 17 H62 C92 17 108 36 108 60 C108 84 92 103 62 103 H40"/>
-<path d="M38 36 C38 33.5 40 31 43 31 H62 C82 31 94 43 94 60 C94 77 82 89 62 89 H44"/>
-<path d="M50 48 H62 C71 48 80 53 80 60 C80 67 71 72 62 72 H50"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <path d="M24 100V34C24 21 34 12 48 12H63C91 12 108 31 108 60C108 89 91 108 63 108H42"
+    stroke="${_hex(color)}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M42 31H62C80 31 94 43 94 60C94 77 80 89 62 89H42"
+    stroke="${_hex(color)}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity=".32"/>
+  <path d="M42 108C27 108 17 101 17 89C17 78 25 70 36 70"
+    stroke="${_hex(color)}" stroke-width="7" stroke-linecap="round"/>
+  <path d="M28 61L38 70L28 79" stroke="${_hex(color)}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="34" r="8" fill="#C8E86B"/>
 </svg>''';
 
 class DemoraMark extends StatelessWidget {
   const DemoraMark({super.key, this.size = 48, this.color = AppColors.primary});
-
   final double size;
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return SvgPicture.string(
-      demandlyMarkSvg(color),
-      width: size,
-      height: size,
-      semanticsLabel: 'Demora',
-    );
-  }
+  Widget build(BuildContext context) => SvgPicture.string(
+        demandlyMarkSvg(color),
+        width: size,
+        height: size,
+        semanticsLabel: 'Demora delivery route mark',
+      );
 }
 
-/// Mark + "Demora" wordmark (Poppins SemiBold). Use [onDark] on teal.
 class DemoraLogo extends StatelessWidget {
   const DemoraLogo({super.key, this.size = 44, this.onDark = false});
-
   final double size;
   final bool onDark;
 
   @override
   Widget build(BuildContext context) {
-    final color = onDark ? Colors.white : AppColors.primary;
+    final color = onDark ? AppColors.sand : AppColors.primary;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         DemoraMark(size: size, color: color),
-        SizedBox(width: size * 0.25),
+        SizedBox(width: size * .18),
         Text(
-          'Demora',
-          style: GoogleFonts.poppins(
-            fontSize: size * 0.8,
-            fontWeight: FontWeight.w600,
-            color: onDark ? Colors.white : AppColors.charcoal,
-            height: 1.1,
+          'demora',
+          style: GoogleFonts.anton(
+            fontSize: size * .78,
+            color: color,
+            height: 1,
+            letterSpacing: .2,
           ),
         ),
       ],
@@ -64,23 +61,19 @@ class DemoraLogo extends StatelessWidget {
   }
 }
 
-/// Orange rounded tile with the white mark, as in the app-icon tile of design.png.
 class DemoraAppIcon extends StatelessWidget {
   const DemoraAppIcon({super.key, this.size = 72});
-
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      padding: EdgeInsets.all(size * 0.16),
-      decoration: BoxDecoration(
-        color: AppColors.accent,
-        borderRadius: BorderRadius.circular(size * 0.22),
-      ),
-      child: DemoraMark(size: size * 0.68, color: Colors.white),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        padding: EdgeInsets.all(size * .14),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(size * .24),
+        ),
+        child: DemoraMark(size: size * .72, color: AppColors.sand),
+      );
 }
