@@ -113,8 +113,18 @@ function readRefreshCookie(req: any): string | null {
   });
 
   app.post('/auth/email/verify', {
-    schema: { body: { type: 'object', required: ['email','otp'], additionalProperties: false,
-      properties: { email: { type: 'string', format: 'email', maxLength: 254 }, otp: { type: 'string', pattern: '^[0-9]{6}
+    schema: {
+      body: {
+        type: 'object',
+        required: ['email', 'otp'],
+        additionalProperties: false,
+        properties: {
+          email: { type: 'string', format: 'email', maxLength: 254 },
+          otp: { type: 'string', pattern: '^[0-9]{6}$' },
+          expected_role: { enum: ['admin', 'brand', 'retailer', 'partner', 'rider', 'customer'] },
+        },
+      },
+    },
   }, async (req, reply) => {
     authConfigured();
     const b = req.body as { email: string; otp: string; expected_role?: string };
