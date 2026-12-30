@@ -415,6 +415,7 @@
   "brand.catalog.trial": "Trial pack",
   "account.name": "Name",
   "account.phone": "Phone",
+  "account.email": "Email",
   "account.role": "Role",
   "account.status": "Status",
   "account.language": "Language"
