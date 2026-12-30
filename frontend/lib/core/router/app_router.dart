@@ -15,6 +15,7 @@ import '../../features/customer/customer_store_screen.dart';
 import '../../features/customer/customer_access_denied_screen.dart';
 import '../../features/auth/state/auth_controller.dart';
 import '../i18n/locale_controller.dart';
+import '../theme/app_colors.dart';
 import 'redirect.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -67,9 +68,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             child: page,
             transitionDuration: const Duration(milliseconds: 900),
             transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-                ClipPath(
-              clipper: _CircleRevealClipper(animation.value),
-              child: child,
+                Stack(
+              fit: StackFit.expand,
+              children: [
+                CustomPaint(painter: _LimeCirclePainter(animation.value)),
+                FadeTransition(opacity: animation, child: child),
+              ],
             ),
           );
         },
@@ -81,18 +85,18 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 
-class _CircleRevealClipper extends CustomClipper<Path> {
-  const _CircleRevealClipper(this.progress);
+class _LimeCirclePainter extends CustomPainter {
+  const _LimeCirclePainter(this.progress);
   final double progress;
 
   @override
-  Path getClip(Size size) {
+  void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = math.sqrt(size.width * size.width + size.height * size.height) * progress;
-    return Path()..addOval(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawCircle(center, radius, Paint()..color = AppColors.lime);
   }
 
   @override
-  bool shouldReclip(covariant _CircleRevealClipper oldClipper) =>
-      oldClipper.progress != progress;
+  bool shouldRepaint(covariant _LimeCirclePainter oldPainter) =>
+      oldPainter.progress != progress;
 }
