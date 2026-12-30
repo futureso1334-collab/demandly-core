@@ -22,7 +22,7 @@ class LocaleController extends Notifier<LocaleState> {
     if (saved != null && AppConfig.supportedLanguages.contains(saved)) {
       return LocaleState(code: saved, chosen: true);
     }
-    return const LocaleState(code: AppConfig.defaultLanguage, chosen: false);
+    return const LocaleState(code: AppConfig.defaultLanguage, chosen: true);
   }
 
   Future<void> select(String code) async {
