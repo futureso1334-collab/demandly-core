@@ -35,12 +35,23 @@ jobs:
           curl -fsS --max-time 15 https://demandly-core.onrender.com/api/v1/health | tee /tmp/api-health
           grep -q '"ok":true' /tmp/api-health
 
+      - name: Verify production CORS allow-list
+        shell: bash
+        run: |
+          curl -sS --max-time 15 -o /dev/null -D /tmp/cors-headers -X OPTIONS \
+            -H 'Origin: https://demandly-core-frontend.vercel.app' \
+            -H 'Access-Control-Request-Method: POST' \
+            -H 'Access-Control-Request-Headers: content-type' \
+            https://demandly-core.onrender.com/api/v1/health
+          grep -qi '^access-control-allow-origin: https://demandly-core-frontend.vercel.app' /tmp/cors-headers
+          echo "PASS Render CORS allows the production Demora frontend"
+
       - name: Verify Vercel Flutter application
         shell: bash
         run: |
-          curl -fsS --max-time 20 https://demandly-core.vercel.app/ -o /tmp/demandly.html
+          curl -fsS --max-time 20 https://demandly-core-frontend.vercel.app/ -o /tmp/demora.html
           grep -q 'flutter_bootstrap.js' /tmp/demandly.html
-          curl -fsS --max-time 20 https://demandly-core.vercel.app/main.dart.js -o /tmp/demandly.js
+          curl -fsS --max-time 20 https://demandly-core.vercel.app/main.dart.js -o /tmp/demora.js
           grep -q 'https://demandly-core.onrender.com/api/v1' /tmp/demandly.js
           ! grep -q 'localhost:3000' /tmp/demandly.js
           echo "PASS Vercel serves Flutter and points to the production Render API"
