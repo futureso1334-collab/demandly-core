@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/widgets/demora_logo.dart';
 import '../state/auth_controller.dart';
 
 /// Checks the stored token, then the router sends the person to the right place.
