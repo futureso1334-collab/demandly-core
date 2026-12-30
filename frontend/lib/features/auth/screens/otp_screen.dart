@@ -99,7 +99,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       onBack: () => ref.read(authControllerProvider.notifier).cancelPending(),
       children: [
         Text(
-          s.languageCode == 'te' ? 'ధృవీకరణ కోడ్ ఈ చిరునామాకు పంపబడింది: $email' : 'Verification code sent to $email',
+          s.t('otp.sent_to_email', args: {'email': email}),
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         const SizedBox(height: 20),
@@ -133,7 +133,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         TextButton(
           onPressed: () =>
               ref.read(authControllerProvider.notifier).cancelPending(),
-          child: Text('Change email address'),
+          child: Text(s.t('otp.change_email')),
         ),
       ],
     );
