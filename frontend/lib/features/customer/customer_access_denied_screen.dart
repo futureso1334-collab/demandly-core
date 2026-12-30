@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
-import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/widgets/demora_logo.dart';
 import '../auth/state/auth_controller.dart';
 
 class PortalAccessDeniedScreen extends ConsumerWidget {
