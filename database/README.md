@@ -1,4 +1,4 @@
-# Demandly database (PostgreSQL 15+)
+# Demora database (PostgreSQL 15+)
 
 **Execution status: not verified in this environment.** The source package was statically
 reviewed and hardened, but no `psql`, PostgreSQL server, Docker or Podman executable was
@@ -20,7 +20,7 @@ psql -d demandly -v ON_ERROR_STOP=1 -f seed/seed.sql
 loads the seed, executes SQL tests 01, 02, 03, 05, 06 and 07, and then runs the
 multi-session test 04. Test 07 prints an `EXPLAIN (ANALYZE, BUFFERS)` plan for a
 250,000-row generated keyset-pagination probe. It is a planner smoke test, not a
-substitute for capturing plans against production-shaped Demandly tables.
+substitute for capturing plans against production-shaped Demora tables.
 
 ## Migration map
 

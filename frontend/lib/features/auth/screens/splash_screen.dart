@@ -36,7 +36,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const DemandlyLogo(size: 64, onDark: true),
+              const DemoraLogo(size: 64, onDark: true),
               const SizedBox(height: 16),
               Text(
                 'Stock moves where demand lives.',

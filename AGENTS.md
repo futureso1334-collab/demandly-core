@@ -1,6 +1,6 @@
-# Demandly AI Agents — implementation and API guide
+# Demora AI Agents — implementation and API guide
 
-Demandly has four authenticated, database-grounded AI agents. Each agent reads records from PostgreSQL within the authenticated user's permitted tenant scope, then sends only the selected evidence to OpenAI for analysis. The agents are read-only: they do not create orders, change stock, issue refunds, or mutate settlements.
+Demora has four authenticated, database-grounded AI agents. Each agent reads records from PostgreSQL within the authenticated user's permitted tenant scope, then sends only the selected evidence to OpenAI for analysis. The agents are read-only: they do not create orders, change stock, issue refunds, or mutate settlements.
 
 ## Agents
 

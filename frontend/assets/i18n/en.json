@@ -1,5 +1,5 @@
 {
-  "app.name": "Demandly",
+  "app.name": "Demora",
   "app.tagline": "Stock moves where demand lives.",
   "common.continue": "Continue",
   "common.back": "Back",
@@ -85,7 +85,7 @@
   "retailer.empty_stock": "No stock available",
   "retailer.receive": "Receive stock",
   "retailer.refresh": "Refresh",
-  "retailer.support_text": "Need help? Contact Demandly support.",
+  "retailer.support_text": "Need help? Contact Demora support.",
   "retailer.offline_saved": "Sale saved on this device and will sync when online.",
   "retailer.sale_saved": "Sale recorded.",
   "retailer.units": "Units left",

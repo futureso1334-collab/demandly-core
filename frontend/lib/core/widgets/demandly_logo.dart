@@ -7,7 +7,7 @@ import '../theme/app_colors.dart';
 String _hex(Color c) =>
     '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
-/// The Demandly mark: three connected flowing lines forming a 'D', with a
+/// The Demora mark: three connected flowing lines forming a 'D', with a
 /// small loop at the tail for continuous replenishment. Same geometry as
 /// assets/logo/demandly_mark.svg.
 String demandlyMarkSvg(Color color) => '''
@@ -18,8 +18,8 @@ String demandlyMarkSvg(Color color) => '''
 <path d="M50 48 H62 C71 48 80 53 80 60 C80 67 71 72 62 72 H50"/>
 </svg>''';
 
-class DemandlyMark extends StatelessWidget {
-  const DemandlyMark({super.key, this.size = 48, this.color = AppColors.primary});
+class DemoraMark extends StatelessWidget {
+  const DemoraMark({super.key, this.size = 48, this.color = AppColors.primary});
 
   final double size;
   final Color color;
@@ -30,14 +30,14 @@ class DemandlyMark extends StatelessWidget {
       demandlyMarkSvg(color),
       width: size,
       height: size,
-      semanticsLabel: 'Demandly',
+      semanticsLabel: 'Demora',
     );
   }
 }
 
-/// Mark + "Demandly" wordmark (Poppins SemiBold). Use [onDark] on teal.
-class DemandlyLogo extends StatelessWidget {
-  const DemandlyLogo({super.key, this.size = 44, this.onDark = false});
+/// Mark + "Demora" wordmark (Poppins SemiBold). Use [onDark] on teal.
+class DemoraLogo extends StatelessWidget {
+  const DemoraLogo({super.key, this.size = 44, this.onDark = false});
 
   final double size;
   final bool onDark;
@@ -48,10 +48,10 @@ class DemandlyLogo extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        DemandlyMark(size: size, color: color),
+        DemoraMark(size: size, color: color),
         SizedBox(width: size * 0.25),
         Text(
-          'Demandly',
+          'Demora',
           style: GoogleFonts.poppins(
             fontSize: size * 0.8,
             fontWeight: FontWeight.w600,
@@ -65,8 +65,8 @@ class DemandlyLogo extends StatelessWidget {
 }
 
 /// Orange rounded tile with the white mark, as in the app-icon tile of design.png.
-class DemandlyAppIcon extends StatelessWidget {
-  const DemandlyAppIcon({super.key, this.size = 72});
+class DemoraAppIcon extends StatelessWidget {
+  const DemoraAppIcon({super.key, this.size = 72});
 
   final double size;
 
@@ -80,7 +80,7 @@ class DemandlyAppIcon extends StatelessWidget {
         color: AppColors.accent,
         borderRadius: BorderRadius.circular(size * 0.22),
       ),
-      child: DemandlyMark(size: size * 0.68, color: Colors.white),
+      child: DemoraMark(size: size * 0.68, color: Colors.white),
     );
   }
 }

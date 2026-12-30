@@ -142,7 +142,7 @@ export async function payPageRoute(app: FastifyInstance, ctx: Ctx) {
     }
     const mock = ctx.cfg.razorpayMode === 'mock';
     const body = mock
-      ? `<p>Mock payment mode. Order <code>${esc(payment.gateway_ref)}</code> for ${(payment.amount_paise / 100).toFixed(2)} ${esc(payment.currency_code)}.</p><p>Return to the Demandly app to simulate a successful or failed mock payment.</p>`
+      ? `<p>Mock payment mode. Order <code>${esc(payment.gateway_ref)}</code> for ${(payment.amount_paise / 100).toFixed(2)} ${esc(payment.currency_code)}.</p><p>Return to the Demora app to simulate a successful or failed mock payment.</p>`
       : `<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
          <script>
            const options = {
@@ -150,16 +150,16 @@ export async function payPageRoute(app: FastifyInstance, ctx: Ctx) {
              order_id: ${JSON.stringify(payment.gateway_ref)},
              amount: ${payment.amount_paise},
              currency: ${JSON.stringify(payment.currency_code)},
-             name: "Demandly",
+             name: "Demora",
              description: "Secure marketplace payment",
              handler: function () {
-               document.body.innerHTML = '<main><h2>Payment submitted</h2><p>Return to Demandly to refresh your order status.</p></main>';
+               document.body.innerHTML = '<main><h2>Payment submitted</h2><p>Return to Demora to refresh your order status.</p></main>';
              }
            };
            new Razorpay(options).open();
          </script>`;
     return reply.header('content-type', 'text/html; charset=utf-8')
       .header('content-security-policy', "default-src 'none'; script-src 'unsafe-inline' https://checkout.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com; connect-src https://api.razorpay.com https://lumberjack.razorpay.com; style-src 'unsafe-inline'")
-      .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pay Demandly</title>${body}`);
+      .send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pay Demora</title>${body}`);
   });
 }

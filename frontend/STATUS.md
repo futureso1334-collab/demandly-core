@@ -1,7 +1,7 @@
-# Demandly Frontend — Brand role continuation
+# Demora Frontend — Brand role continuation
 
 Updated: 2026-12-10
-Source carried forward: `Demandly_Frontend_Complete_Continuation.zip`.
+Source carried forward: `Demora_Frontend_Complete_Continuation.zip`.
 
 ## Scope and preservation
 
@@ -80,7 +80,7 @@ The following full-contract routes are not present in the supplied `backend/open
 
 - New brand screen labels, form labels, validation messages, empty states and offline messages were added to `assets/i18n/en.json`, `hi.json`, and `te.json`.
 - Brand translation key parity was checked across all three files.
-- Existing Demandly design tokens, logo, Poppins/Inter typography, colors, card radius and button styling are reused.
+- Existing Demora design tokens, logo, Poppins/Inter typography, colors, card radius and button styling are reused.
 - Invoices are hidden by default. Feature flag: `--dart-define=FEATURE_EINVOICING=true`.
 
 ## Tests and verification

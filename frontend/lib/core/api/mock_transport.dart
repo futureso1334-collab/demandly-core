@@ -18,7 +18,7 @@ class MockTransport implements ApiTransport {
   MockTransport({this.latency = const Duration(milliseconds: 450)}) {
     _seed('9000000001', 'Lakshmi Stores', 'retailer', 'approved', 'te');
     _seed('9000000002', 'Green Leaf Foods', 'brand', 'approved', 'en');
-    _seed('9000000003', 'Demandly Admin', 'admin', 'approved', 'en');
+    _seed('9000000003', 'Demora Admin', 'admin', 'approved', 'en');
     _seed('9000000004', 'Ravi Kirana', 'retailer', 'pending', 'hi');
     _seed('9000000005', 'Suresh Partner', 'partner', 'approved', 'te');
     _seed('9000000006', 'Imran Rider', 'rider', 'approved', 'hi');
@@ -149,7 +149,7 @@ class MockTransport implements ApiTransport {
       _requireRetailer(bearerToken);
       final qr = Uri.decodeComponent(path.substring('/units/'.length));
       if (qr.isEmpty) throw const ApiException('UNKNOWN_QR', 'Unknown QR', statusCode: 404);
-      return {'qr_code': qr, 'status': 'at_retailer', 'batch_no': 'DEMO-2026-01', 'expiry_date': '2027-06-30', 'received_at': '2026-12-06T10:00:00Z', 'product': {'id': _uuid.v4(), 'sku': 'JKT-001', 'name': 'Cargo Jacket', 'mrp_paise': 149900, 'brand_name': 'Demandly Demo'}};
+      return {'qr_code': qr, 'status': 'at_retailer', 'batch_no': 'DEMO-2026-01', 'expiry_date': '2027-06-30', 'received_at': '2026-12-06T10:00:00Z', 'product': {'id': _uuid.v4(), 'sku': 'JKT-001', 'name': 'Cargo Jacket', 'mrp_paise': 149900, 'brand_name': 'Demora Demo'}};
     }
     switch ('$method $path') {
       case 'GET /disputes':

@@ -1,4 +1,4 @@
-# Demandly — tenant report SMS release update
+# Demora — tenant report SMS release update
 
 ## Implemented
 

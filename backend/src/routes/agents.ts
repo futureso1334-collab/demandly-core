@@ -87,9 +87,9 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
     const report = await buildReport({ ctx, principal }, { period: body.period ?? 'daily' });
     const delivery = await provider.send({
       to: recipients[0],
-      subject: 'Demandly report delivery verification',
+      subject: 'Demora report delivery verification',
       text: [
-        'Demandly report delivery verification',
+        'Demora report delivery verification',
         `Period: ${report.report_period}`,
         `Generated: ${report.generated_at}`,
         `Data available: ${report.has_data ? 'yes' : 'no'}`,

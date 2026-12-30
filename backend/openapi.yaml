@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: Demandly API
+  title: Demora API
   version: 0.1.0
-  description: 'Core Demandly API plus partial module workflows. The contract currently describes 62 operations.
+  description: 'Core Demora API plus partial module workflows. The contract currently describes 62 operations.
     Some module/provider workflows remain partial; see STATUS.md for exact coverage.
 
 

@@ -1,6 +1,6 @@
-# Demandly Frontend
+# Demora Frontend
 
-Flutter frontend for Demandly: retailer app (Android/iOS) and brand/admin web workspaces.
+Flutter frontend for Demora: retailer app (Android/iOS) and brand/admin web workspaces.
 
 ## Run
 

@@ -1,4 +1,4 @@
-# Demandly backend
+# Demora backend
 
 Node.js 20+, TypeScript, Fastify and PostgreSQL (`pg`). Stock and money mutations continue to use the database functions; the API derives tenant and actor identity from authenticated claims.
 
@@ -33,7 +33,7 @@ Report email delivery uses the stable per-job key `demandly-report-<job-id>`; do
 replace it with a per-attempt or random key. Resend documents a **24-hour** retention
 window for email idempotency keys: retries inside that window replay the original
 successful response, while retries after expiry are no longer protected by Resend's
-idempotency cache. Demandly therefore also persists each job's state and provider ID;
+idempotency cache. Demora therefore also persists each job's state and provider ID;
 operators should reconcile uncertain sends older than 24 hours before manually
 re-queuing them to avoid a duplicate email.
 

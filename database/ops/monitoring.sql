@@ -1,4 +1,4 @@
--- Demandly operational monitoring. Run with a read-only monitoring role.
+-- Demora operational monitoring. Run with a read-only monitoring role.
 -- Alert thresholds are initial defaults; tune from measured baselines.
 
 -- 1. Wallet snapshot drift: must return zero rows.

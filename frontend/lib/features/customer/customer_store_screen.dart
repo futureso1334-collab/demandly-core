@@ -245,7 +245,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Demandly Store'),
+        title: const Text('Demora Store'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -267,7 +267,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
             Text('Shop verified local products',
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 6),
-            Text('Live stock from approved Demandly retailers.',
+            Text('Live stock from approved Demora retailers.',
                 style: Theme.of(context).textTheme.bodyMedium),
             if (_error != null) ...[
               const SizedBox(height: 12),

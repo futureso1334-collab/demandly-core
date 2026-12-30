@@ -92,7 +92,7 @@ class _AgentCenterScreenState extends ConsumerState<AgentCenterScreen> {
     if (_loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Demandly AI Agents'),
+        title: const Text('Demora AI Agents'),
         actions: [IconButton(onPressed: _loadAgents, icon: const Icon(Icons.refresh), tooltip: 'Refresh agents')],
       ),
       body: RefreshIndicator(
@@ -102,7 +102,7 @@ class _AgentCenterScreenState extends ConsumerState<AgentCenterScreen> {
           children: [
             Text('Live business data only', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
-            Text('Each run reads your permitted Demandly records and requests an OpenAI analysis. If data or the AI service is unavailable, the app shows that result instead of inventing an answer.', style: theme.textTheme.bodySmall),
+            Text('Each run reads your permitted Demora records and requests an OpenAI analysis. If data or the AI service is unavailable, the app shows that result instead of inventing an answer.', style: theme.textTheme.bodySmall),
             if (_error != null) ...[
               const SizedBox(height: 12),
               _MessageCard(message: _error!, isError: true),

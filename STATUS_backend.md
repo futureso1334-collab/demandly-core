@@ -1,4 +1,4 @@
-# STATUS.md — Demandly backend rebuild
+# STATUS.md — Demora backend rebuild
 
 Generated 2026-12-11. This is an implementation handoff, not a production-readiness claim.
 

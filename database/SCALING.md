@@ -1,4 +1,4 @@
-# Demandly scaling plan
+# Demora scaling plan
 
 ## Stage 1 — up to 1,000 users
 

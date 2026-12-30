@@ -16,7 +16,7 @@ Future<void> main() async {
         sharedPrefsProvider.overrideWithValue(prefs),
         allStringsProvider.overrideWithValue(strings),
       ],
-      child: const DemandlyApp(),
+      child: const DemoraApp(),
     ),
   );
 }

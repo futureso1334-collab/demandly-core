@@ -1,4 +1,4 @@
-# Demandly backend handoff
+# Demora backend handoff
 
 ## Package layout
 

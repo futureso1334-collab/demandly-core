@@ -1,4 +1,4 @@
-# Demandly backend handoff
+# Demora backend handoff
 
 **Database execution status: not verified.** Migrations 001–012 and tests have been
 statically reviewed and updated, but this work environment had no `psql`, PostgreSQL

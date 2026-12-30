@@ -7,15 +7,15 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'core/widgets/offline_banner.dart';
 
-class DemandlyApp extends ConsumerWidget {
-  const DemandlyApp({super.key});
+class DemoraApp extends ConsumerWidget {
+  const DemoraApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final locale = ref.watch(localeControllerProvider);
     return MaterialApp.router(
-      title: 'Demandly',
+      title: 'Demora',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(locale.code),
       routerConfig: router,

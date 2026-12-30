@@ -26,8 +26,8 @@ export class ResendEmailOtpProvider implements OtpDeliveryProvider {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({
-        from: this.from, to: [email], subject: 'Your Demandly sign-in code',
-        text: `Your Demandly verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
+        from: this.from, to: [email], subject: 'Your Demora sign-in code',
+        text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
       }),
     });
     if (!response.ok) throw new AppError('UPSTREAM_ERROR', 'Could not send the verification email.', 502);

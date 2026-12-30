@@ -1,4 +1,4 @@
-# STATUS.md — Demandly backend rebuild
+# STATUS.md — Demora backend rebuild
 
 Generated 2026-12-11. This is an implementation handoff, not a production-readiness claim.
 
@@ -100,7 +100,7 @@ Generated 2026-12-11. This is an implementation handoff, not a production-readin
 
 ## Release audit update — 2026-12-13
 
-- Compared this release archive against the supplied `Demandly-Full-Project.zip`; the release preserves the full project tree and adds the AI-agent source changes and Flutter Agent Center. The current SMS-updated ZIP intentionally excludes generated `node_modules` and `dist`; the launcher installs locked dependencies and builds from source. The archive integrity check passed.
+- Compared this release archive against the supplied `Demora-Full-Project.zip`; the release preserves the full project tree and adds the AI-agent source changes and Flutter Agent Center. The current SMS-updated ZIP intentionally excludes generated `node_modules` and `dist`; the launcher installs locked dependencies and builds from source. The archive integrity check passed.
 - Restored `backend/.env.example` and documented OpenAI plus optional tenant report SMS provider environment variables. No real credentials are included.
 - Fixed the existing production-config unit-test fixture to provide the valid `WEBHOOK_ENCRYPTION_KEY` that production configuration requires.
 - Previous archive verification: backend bundled unit tests passed 31/31 after the fixture correction. The current SMS update has separate focused test results listed below.

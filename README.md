@@ -1,6 +1,6 @@
-# Demandly
+# Demora
 
-Demandly is a Flutter web/mobile client backed by a TypeScript/Fastify API and Supabase PostgreSQL.
+Demora is a Flutter web/mobile client backed by a TypeScript/Fastify API and Supabase PostgreSQL.
 
 ## Live deployment
 

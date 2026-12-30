@@ -1,5 +1,5 @@
 {
-  "app.name": "Demandly",
+  "app.name": "Demora",
   "app.tagline": "డిమాండ్ ఉన్న చోటికే స్టాక్ చేరుతుంది.",
   "common.continue": "కొనసాగించండి",
   "common.back": "వెనుకకు",
@@ -85,7 +85,7 @@
   "retailer.empty_stock": "స్టాక్ అందుబాటులో లేదు",
   "retailer.receive": "స్టాక్ స్వీకరించండి",
   "retailer.refresh": "రిఫ్రెష్",
-  "retailer.support_text": "సహాయం కావాలా? Demandly సపోర్ట్‌ను సంప్రదించండి.",
+  "retailer.support_text": "సహాయం కావాలా? Demora సపోర్ట్‌ను సంప్రదించండి.",
   "retailer.offline_saved": "అమ్మకం ఈ పరికరంలో సేవ్ అయింది; ఆన్‌లైన్ వచ్చినప్పుడు సింక్ అవుతుంది.",
   "retailer.sale_saved": "అమ్మకం నమోదు అయింది.",
   "retailer.units": "మిగిలిన యూనిట్లు",

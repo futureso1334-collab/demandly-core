@@ -1,4 +1,4 @@
--- Demandly Phase 1 | PostgreSQL 15+ | money = integer paise, rates = basis points
+-- Demora Phase 1 | PostgreSQL 15+ | money = integer paise, rates = basis points
 BEGIN;
 
 CREATE TYPE user_role AS ENUM ('admin','brand','retailer');

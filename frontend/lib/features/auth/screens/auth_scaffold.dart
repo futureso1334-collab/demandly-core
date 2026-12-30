@@ -42,7 +42,7 @@ class AuthScaffold extends StatelessWidget {
                         )
                       else
                         const SizedBox(height: 48),
-                      const Center(child: DemandlyLogo(size: 40)),
+                      const Center(child: DemoraLogo(size: 40)),
                       const SizedBox(height: 32),
                       Text(title,
                           style: Theme.of(context).textTheme.headlineSmall),

@@ -1,5 +1,5 @@
 {
-  "app.name": "Demandly",
+  "app.name": "Demora",
   "app.tagline": "माँग जहाँ है, माल वहीं पहुँचे।",
   "common.continue": "जारी रखें",
   "common.back": "वापस",
@@ -85,7 +85,7 @@
   "retailer.empty_stock": "स्टॉक उपलब्ध नहीं",
   "retailer.receive": "स्टॉक प्राप्त करें",
   "retailer.refresh": "रीफ़्रेश",
-  "retailer.support_text": "मदद चाहिए? Demandly सहायता से संपर्क करें।",
+  "retailer.support_text": "मदद चाहिए? Demora सहायता से संपर्क करें।",
   "retailer.offline_saved": "बिक्री इस डिवाइस पर सेव है और ऑनलाइन होने पर सिंक होगी।",
   "retailer.sale_saved": "बिक्री दर्ज हुई।",
   "retailer.units": "बची इकाइयाँ",

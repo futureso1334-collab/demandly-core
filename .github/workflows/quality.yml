@@ -1,4 +1,4 @@
-name: Demandly quality gates
+name: Demora quality gates
 
 on:
   push:
