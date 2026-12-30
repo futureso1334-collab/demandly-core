@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/widgets/demora_logo.dart';
 import '../../../core/widgets/login_motion_background.dart';
 
 /// Deep-green animated sign-in scene with an accessible, responsive cream card.
