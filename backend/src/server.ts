@@ -7,9 +7,10 @@ const { app, ctx } = await buildApp({ cfg });
 ctx.log.info(JSON.stringify({
   event: 'runtime_integrations',
   google_oauth_configured: Boolean(cfg.googleClientId && cfg.googleClientSecret),
-  email_otp_configured: Boolean(cfg.resendApiKey && cfg.reportFromEmail && cfg.jwtSecret && cfg.otpSecret),
+  email_provider: cfg.emailProvider,
+  email_otp_configured: Boolean(cfg.emailProvider !== 'none' && cfg.emailFrom && cfg.jwtSecret && cfg.otpSecret),
   report_email_provider: cfg.reportEmailProvider,
-  report_email_configured: cfg.reportEmailProvider === 'resend' && Boolean(cfg.resendApiKey && cfg.reportFromEmail),
+  report_email_configured: cfg.reportEmailProvider === 'smtp' ? Boolean(cfg.smtpHost && cfg.smtpUser && cfg.smtpPass && cfg.emailFrom) : cfg.reportEmailProvider === 'resend' && Boolean(cfg.resendApiKey && cfg.reportFromEmail),
   razorpay_mode: cfg.razorpayMode,
   mock_payments_enabled: cfg.allowMockPayments,
   cors_origin_count: cfg.corsOrigins.length,
