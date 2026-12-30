@@ -403,7 +403,7 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
             final columns = constraints.maxWidth > 760 ? 3 : constraints.maxWidth > 440 ? 2 : 2;
             final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
             return Wrap(spacing: 12, runSpacing: 12,
-              children: _products.map((p) => SizedBox(width: width, height: 252, child: _productCard(p))).toList());
+              children: _products.map((p) => SizedBox(width: width, height: 312, child: _productCard(p))).toList());
           }),
       ],
     );
