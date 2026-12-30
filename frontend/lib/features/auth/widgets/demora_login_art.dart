@@ -189,14 +189,14 @@ class _ScooterPainter extends CustomPainter {
     final metric = route.computeMetrics().first;
     final normalizedOffset = _drawOffset(drawProgress);
     final factor = metric.length / 1000;
-    final start = (-normalizedOffset * factor).clamp(0.0, metric.length);
-    final end = ((1000 - normalizedOffset) * factor).clamp(0.0, metric.length);
+    final start = (-normalizedOffset * factor).clamp(0.0, metric.length).toDouble();
+    final end = ((1000 - normalizedOffset) * factor).clamp(0.0, metric.length).toDouble();
     if (end > start) {
       canvas.drawPath(metric.extractPath(start, end), _stroke(7));
     }
 
     canvas.save();
-    canvas.translate(0, 6 * (1 - Curves.easeInOut.transform(rideProgress)));
+    canvas.translate(0, -6 * Curves.easeInOut.transform(rideProgress));
     final parcel = RRect.fromRectAndRadius(const Rect.fromLTWH(62, 166, 66, 54), const Radius.circular(8));
     canvas.drawRRect(parcel, Paint()..color = lime);
     canvas.drawRRect(parcel, _stroke(7));
