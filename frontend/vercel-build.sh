@@ -17,12 +17,15 @@ if [ ! -x "${FLUTTER_HOME}/bin/flutter" ]; then
 fi
 
 export PATH="${FLUTTER_HOME}/bin:${PATH}"
+export CI=true
+export FLUTTER_SUPPRESS_ANALYTICS=true
 git config --global --add safe.directory "${FLUTTER_HOME}" || true
 
 flutter --version
 flutter config --enable-web
 flutter pub get
-flutter build web --release \
+echo "Starting Flutter Web release build..."
+flutter build web --release --no-pub \
   --dart-define=API_MODE=real \
   --dart-define=API_BASE_URL=https://demandly-core.onrender.com/api/v1
 
