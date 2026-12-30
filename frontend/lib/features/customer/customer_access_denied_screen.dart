@@ -9,7 +9,10 @@ class PortalAccessDeniedScreen extends ConsumerWidget {
   const PortalAccessDeniedScreen({super.key, required this.role});
   final String role;
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(stringsProvider);
+    final isTelugu = s.languageCode == 'te';
+    return Scaffold(
     backgroundColor: AppColors.background,
     body: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
@@ -20,14 +23,15 @@ class PortalAccessDeniedScreen extends ConsumerWidget {
           const SizedBox(height: 28),
           const Icon(Icons.lock_outline_rounded, size: 54, color: AppColors.primary),
           const SizedBox(height: 16),
-          Text('This account does not have access to the customer portal.',
+          Text(isTelugu ? 'ఈ ఖాతాకు కస్టమర్ పోర్టల్‌లో ప్రవేశం లేదు.' : 'This account does not have access to the customer portal.',
             textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
-          Text('Signed-in role: $role', style: Theme.of(context).textTheme.bodyMedium),
+          Text(isTelugu ? 'ప్రస్తుత పాత్ర: $role' : 'Signed-in role: $role', style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 22),
-          AppButton(label: 'Sign out', onPressed: () => ref.read(authControllerProvider.notifier).signOut()),
+          AppButton(label: isTelugu ? 'సైన్ అవుట్' : 'Sign out', onPressed: () => ref.read(authControllerProvider.notifier).signOut()),
         ],
       )),
     )),
   );
+  }
 }
