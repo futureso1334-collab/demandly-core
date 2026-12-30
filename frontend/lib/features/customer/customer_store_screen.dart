@@ -10,7 +10,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_chip.dart';
 import '../../../core/widgets/app_skeleton.dart';
 import '../../../core/widgets/app_toast.dart';
-import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/widgets/demora_logo.dart';
 import '../../../core/i18n/locale_controller.dart';
 import 'customer_delivery_scene.dart';
 import '../auth/state/auth_controller.dart';
