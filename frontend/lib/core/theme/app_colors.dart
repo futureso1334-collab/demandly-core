@@ -1,20 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// Brand palette from design.png. Do not add colours without updating the spec.
+/// Demora's single approved brand palette.
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF0F766E); // Deep Teal
-  static const Color sand = Color(0xFFF5E9DA); // Warm Sand
-  static const Color accent = Color(0xFFF59E0B); // Accent orange
-  static const Color charcoal = Color(0xFF1F2937); // Text / dark
-  static const Color background = Color(0xFFFAFAF9); // Off white
-  static const Color success = Color(0xFF16A34A);
-  static const Color warning = Color(0xFFD97706); // Amber
-  static const Color danger = Color(0xFFDC2626);
-  static const Color surface = Color(0xFFFFFFFF);
-
-  /// Neutral lines are charcoal at low opacity, so no extra palette colour.
-  static const Color border = Color(0x261F2937);
-  static const Color mutedText = Color(0xB31F2937);
+  static const Color primary = Color(0xFF0F2A22); // Deep Green
+  static const Color lime = Color(0xFFC8E86B);
+  static const Color accent = lime; // Existing call sites use accent.
+  static const Color amber = Color(0xFFF2A33A);
+  static const Color sand = Color(0xFFF4F5E6); // Cream
+  static const Color background = sand;
+  static const Color surface = Colors.white;
+  static const Color charcoal = primary;
+  static const Color success = Color(0xFF286A4B);
+  static const Color warning = amber;
+  static const Color danger = Color(0xFFB42318);
+  static const Color border = Color(0x260F2A22);
+  static const Color mutedText = Color(0xB30F2A22);
 }
