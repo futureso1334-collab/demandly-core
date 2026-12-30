@@ -113,11 +113,13 @@ class _DemoraLoginArtState extends State<DemoraLoginArt> with TickerProviderStat
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(32),
-      child: ColoredBox(
-        color: const Color(0xFFF4F5E6),
-        child: SizedBox(
-          width: double.infinity,
-          child: AnimatedBuilder(
+      child: Semantics(
+        label: 'Delivery scooter carrying a parcel to a home',
+        child: ColoredBox(
+          color: const Color(0xFFF4F5E6),
+          child: SizedBox(
+            width: double.infinity,
+            child: AnimatedBuilder(
             animation: Listenable.merge([_draw, _road, _ride, _wheel, _sun]),
             builder: (context, _) => CustomPaint(
               painter: _ScooterPainter(
@@ -128,6 +130,7 @@ class _DemoraLoginArtState extends State<DemoraLoginArt> with TickerProviderStat
                 sunProgress: _sun.value,
               ),
               child: const SizedBox.expand(),
+              ),
             ),
           ),
         ),
@@ -165,7 +168,7 @@ class _ScooterPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scale = math.min(size.width / 360, size.height / 360);
+    final scale = math.min(size.width / 360, size.height / 360).toDouble();
     canvas.save();
     canvas.translate((size.width - 360 * scale) / 2, (size.height - 360 * scale) / 2);
     canvas.scale(scale);
