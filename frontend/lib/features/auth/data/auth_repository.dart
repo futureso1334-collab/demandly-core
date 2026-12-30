@@ -110,6 +110,9 @@ class AuthRepository {
     }
   }
 
+  Future<void> _cacheUser(AppUser user) =>
+      _prefs.setString(_cachedUserKey, jsonEncode(user.toJson()));
+
   Future<void> signOut() async {
     await _tokens.clear();
     await _prefs.remove(_cachedUserKey);
