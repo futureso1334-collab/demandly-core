@@ -99,7 +99,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
       onBack: () => ref.read(authControllerProvider.notifier).cancelPending(),
       children: [
         Text(
-          'Verification code sent to $email',
+          s.languageCode == 'te' ? 'ధృవీకరణ కోడ్ ఈ చిరునామాకు పంపబడింది: $email' : 'Verification code sent to $email',
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         const SizedBox(height: 20),
