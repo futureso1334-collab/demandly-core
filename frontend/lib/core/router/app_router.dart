@@ -37,7 +37,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         status: auth.status,
         languageChosen: locale.chosen,
         userStatus: auth.user?.status,
-        hasPendingPhone: auth.pendingPhone != null,
+        hasPendingPhone: auth.pendingEmail != null,
         languageChangeRequested: state.uri.queryParameters['change'] == '1',
       );
     },
