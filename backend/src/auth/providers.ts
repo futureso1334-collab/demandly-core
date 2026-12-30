@@ -30,7 +30,17 @@ export class ResendEmailOtpProvider implements OtpDeliveryProvider {
         text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.`,
       }),
     });
-    if (!response.ok) throw new AppError('UPSTREAM_ERROR', 'Could not send the verification email.', 502);
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const payload = await response.json() as { message?: string; name?: string };
+        detail = [payload.name, payload.message].filter(Boolean).join(': ').slice(0, 300);
+      } catch {
+        detail = (await response.text().catch(() => '')).slice(0, 300);
+      }
+      throw new AppError('UPSTREAM_ERROR',
+        `Resend rejected email delivery (HTTP ${response.status})${detail ? `: ${detail}` : ''}.`, 502);
+    }
   }
 }
 
