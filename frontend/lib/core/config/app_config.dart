@@ -25,5 +25,5 @@ class AppConfig {
   static const int otpDigits = 6;
   static const String mockOtp = '123456';
   static const List<String> supportedLanguages = ['te', 'hi', 'en'];
-  static const String defaultLanguage = 'te';
+  static const String defaultLanguage = 'en';
 }
