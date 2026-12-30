@@ -79,11 +79,16 @@ export async function agentRoutes(app: FastifyInstance, ctx: Ctx) {
     if (recipients.length !== 1) throw new AppError('BAD_REQUEST','A valid email address is required.');
     const provider = createReportEmailProvider({
       provider: ctx.cfg.reportEmailProvider,
+      smtpHost: ctx.cfg.smtpHost,
+      smtpPort: ctx.cfg.smtpPort,
+      smtpUser: ctx.cfg.smtpUser,
+      smtpPass: ctx.cfg.smtpPass,
+      emailFrom: ctx.cfg.emailFrom,
       resendApiKey: ctx.cfg.resendApiKey,
       resendFrom: ctx.cfg.reportFromEmail,
       resendReplyTo: ctx.cfg.reportReplyTo || undefined,
     });
-    if (!provider) throw new AppError('NOT_CONFIGURED','Resend report email is not configured.',503);
+    if (!provider) throw new AppError('NOT_CONFIGURED','Report email provider is not configured.',503);
     const report = await buildReport({ ctx, principal }, { period: body.period ?? 'daily' });
     const delivery = await provider.send({
       to: recipients[0],
