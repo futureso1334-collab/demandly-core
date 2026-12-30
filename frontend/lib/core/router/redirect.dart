@@ -9,6 +9,7 @@ class Routes {
   static const otp = '/otp';
   static const register = '/register';
   static const pending = '/pending';
+  static const googleCallback = '/auth/google/callback';
   static const home = '/';
 }
 
@@ -21,6 +22,8 @@ String? resolveRedirect({
   required bool hasPendingPhone,
   bool languageChangeRequested = false,
 }) {
+  // OAuth provider returns here before a local session exists.
+  if (location == Routes.googleCallback) return null;
   // Still checking the stored token: show the splash screen.
   if (status == AuthStatus.unknown) {
     return location == Routes.splash ? null : Routes.splash;
