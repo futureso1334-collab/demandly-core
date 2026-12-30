@@ -16,6 +16,7 @@ class ProfileScreen extends ConsumerWidget {
     final rows = <(String, String)>[
       (s.t('account.name'), u?.name ?? ''),
       (s.t('account.phone'), u?.phone ?? ''),
+      (s.t('account.email'), u?.email ?? ''),
       (s.t('account.role'), _plain(u?.role)),
       (s.t('account.status'), _plain(u?.status)),
     ];
