@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api/api_exception.dart';
 import '../../../core/providers.dart';
@@ -30,7 +29,6 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
   String? _retailerId;
   String _fulfilment = 'delivery';
   String _paymentStatus = '';
-  String? _paymentUrl;
   String _paymentMode = 'mock';
   String? _orderId;
   String? _error;
@@ -208,7 +206,6 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
         setState(() {
           _orderId = id;
           _paymentStatus = payment['status']?.toString() ?? 'pending';
-          _paymentUrl = result['payment_url']?.toString();
           _paymentMode = result['mode']?.toString() ?? 'mock';
           _cart = [];
         });
@@ -219,13 +216,6 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _openPayment() async {
-    final value = _paymentUrl;
-    if (value == null || value.isEmpty) return;
-    final ok = await launchUrl(Uri.parse(value), mode: LaunchMode.externalApplication);
-    if (!ok && mounted) setState(() => _error = 'Could not open the secure payment page.');
   }
 
   Future<void> _mockPayment(String outcome) async {
