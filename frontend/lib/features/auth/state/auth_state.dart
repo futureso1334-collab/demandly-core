@@ -14,7 +14,7 @@ class AuthState {
   const AuthState({
     required this.status,
     this.user,
-    this.pendingPhone,
+    this.pendingEmail,
     this.signupToken,
   });
 
@@ -24,19 +24,19 @@ class AuthState {
   final AppUser? user;
 
   /// Phone the OTP was sent to (E.164).
-  final String? pendingPhone;
+  final String? pendingEmail;
   final String? signupToken;
 
   AuthState copyWith({
     AuthStatus? status,
     AppUser? user,
-    String? pendingPhone,
+    String? pendingEmail,
     String? signupToken,
   }) =>
       AuthState(
         status: status ?? this.status,
         user: user ?? this.user,
-        pendingPhone: pendingPhone ?? this.pendingPhone,
+        pendingEmail: pendingEmail ?? this.pendingEmail,
         signupToken: signupToken ?? this.signupToken,
       );
 }
