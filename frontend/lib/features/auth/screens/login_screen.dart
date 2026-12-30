@@ -197,9 +197,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             style: GoogleFonts.poppins(color: const Color(0xFF516158), fontSize: 11.5, height: 1.5),
                             children: const [
                               TextSpan(text: 'By continuing, you agree to Demora’s '),
-                              TextSpan(text: 'Terms', style: TextStyle(decoration: TextDecoration.underline, fontWeight: FontWeight.w600)),
+                              TextSpan(text: 'Terms'),
                               TextSpan(text: ' and '),
-                              TextSpan(text: 'Privacy Policy', style: TextStyle(decoration: TextDecoration.underline, fontWeight: FontWeight.w600)),
+                              TextSpan(text: 'Privacy Policy'),
                               TextSpan(text: '.'),
                             ],
                           ),
