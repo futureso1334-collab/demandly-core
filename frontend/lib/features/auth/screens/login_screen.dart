@@ -61,14 +61,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
+    final isTelugu = s.languageCode == 'te';
     return AuthScaffold(
-      title: s.t('login.title'),
+      title: isTelugu ? 'డెమోరాకు స్వాగతం' : 'Welcome to Demora',
       children: [
-        Text('Sign in to your Demora customer account.',
+        Text(isTelugu ? 'మీ కస్టమర్ ఖాతాలోకి ప్రవేశించండి.' : 'Sign in to your Demora customer account.',
           style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: 20),
         AppTextField(
-          label: 'Email address',
+          label: isTelugu ? 'ఇమెయిల్ చిరునామా' : 'Email address',
           hint: 'you@example.com',
           controller: _email,
           keyboardType: TextInputType.emailAddress,
@@ -78,13 +79,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           onSubmitted: (_) => _submit(),
         ),
         const SizedBox(height: 18),
-        AppButton(label: _busy ? 'Sending…' : 'Continue with email',
+        AppButton(label: _busy ? (isTelugu ? 'పంపుతోంది…' : 'Sending…') : (isTelugu ? 'ఇమెయిల్‌తో కొనసాగించండి' : 'Continue with email'),
           loading: _busy, onPressed: _submit),
         const SizedBox(height: 12),
-        AppButton.outline(label: _googleBusy ? 'Opening Google…' : 'Continue with Google',
+        AppButton.outline(label: _googleBusy ? (isTelugu ? 'Google తెరుస్తోంది…' : 'Opening Google…') : (isTelugu ? 'Google‌తో కొనసాగించండి' : 'Continue with Google'),
           icon: Icons.g_mobiledata_rounded, loading: _googleBusy, onPressed: _google),
         const SizedBox(height: 14),
-        Text('We will email you a one-time verification code.',
+        Text(isTelugu ? 'మీ ఇమెయిల్‌కు ఒకసారి ఉపయోగించే ధృవీకరణ కోడ్ పంపిస్తాము.' : 'We will email you a one-time verification code.',
           textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
         TextButton.icon(
