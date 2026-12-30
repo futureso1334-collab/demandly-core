@@ -189,7 +189,7 @@ function readRefreshCookie(req: any): string | null {
       return r.rows[0];
     });
     if (!existing) return { token: null, user: null,
-      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name, ...(b.expected_role ? { expected_role: b.expected_role } : {}) }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec) };
+      signup_token: signJwt({ sub: email, typ: 'email_signup', google_sub: identity.subject, name: identity.name, ...(b.expected_role ? { expected_role: b.expected_role } : {}) }, ctx.cfg.jwtSecret, ctx.cfg.signupTtlSec), email };
     if (b.expected_role && existing.role !== b.expected_role) throw new AppError('NOT_ALLOWED', 'This account cannot sign in to this portal.', 403);
     const t = await ctx.db.tx((db) => issueTokens(ctx, db, existing));
     setSessionCookies(reply, ctx, t);
