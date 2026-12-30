@@ -37,6 +37,8 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
   bool _loading = true;
   bool _busy = false;
   int _tab = 0;
+  bool _cartFly = false;
+  Map<String, dynamic>? _flyProduct;
   final _address = TextEditingController();
 
   @override
@@ -161,7 +163,14 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
       });
       final result = await ref.read(apiClientProvider).get('/customer/cart');
       if (mounted) {
-        setState(() => _cart = _rows(result['items']));
+        setState(() {
+          _cart = _rows(result['items']);
+          _flyProduct = product;
+          _cartFly = true;
+        });
+        Future<void>.delayed(const Duration(milliseconds: 650), () {
+          if (mounted) setState(() => _cartFly = false);
+        });
         AppToast.show(context, 'Added to your cart');
       }
     } catch (e) {
@@ -533,24 +542,51 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
             icon: const Icon(Icons.logout)),
         ],
       ),
-      body: Column(children: [
-        if (_error != null)
-          Material(color: AppColors.danger, child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              const Icon(Icons.error_outline, color: Colors.white),
-              const SizedBox(width: 8),
-              Expanded(child: Text(_error!, style: const TextStyle(color: Colors.white))),
-              IconButton(onPressed: () => setState(() => _error = null),
-                icon: const Icon(Icons.close, color: Colors.white)),
-            ]),
-          )),
-        if (_busy) const LinearProgressIndicator(minHeight: 2),
-        Expanded(child: IndexedStack(index: _tab, children: [
-          _shopTab(isTelugu),
-          _cartTab(isTelugu),
-          _trackingTab(isTelugu),
-        ])),
+      body: Stack(children: [
+        Column(children: [
+          if (_error != null)
+            Material(color: AppColors.danger, child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                const Icon(Icons.error_outline, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: const TextStyle(color: Colors.white))),
+                IconButton(onPressed: () => setState(() => _error = null),
+                  icon: const Icon(Icons.close, color: Colors.white)),
+              ]),
+            )),
+          if (_busy) const LinearProgressIndicator(minHeight: 2),
+          Expanded(child: IndexedStack(index: _tab, children: [
+            _shopTab(isTelugu),
+            _cartTab(isTelugu),
+            _trackingTab(isTelugu),
+          ])),
+        ]),
+        if (_cartFly && _flyProduct != null)
+          Positioned(
+            left: MediaQuery.sizeOf(context).width / 2 - 24,
+            top: MediaQuery.sizeOf(context).height * .34,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 620),
+              curve: Curves.easeInOutCubic,
+              builder: (context, value, child) => Transform.translate(
+                offset: Offset(0, value * MediaQuery.sizeOf(context).height * .36),
+                child: Opacity(opacity: 1 - value, child: child),
+              ),
+              child: Container(
+                width: 48, height: 48, clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(color: AppColors.lime,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12)]),
+                child: (_flyProduct!['image_url'] ?? _flyProduct!['imageUrl']) is String
+                    ? Image.network((_flyProduct!['image_url'] ?? _flyProduct!['imageUrl']).toString(),
+                        fit: BoxFit.cover, errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.inventory_2_rounded, color: AppColors.primary))
+                    : const Icon(Icons.inventory_2_rounded, color: AppColors.primary),
+              ),
+            ),
+          ),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
