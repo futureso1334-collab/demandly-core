@@ -159,7 +159,10 @@ class _CustomerStoreScreenState extends ConsumerState<CustomerStoreScreen> {
             .toList(),
       });
       final result = await ref.read(apiClientProvider).get('/customer/cart');
-      if (mounted) setState(() => _cart = _rows(result['items']));
+      if (mounted) {
+        setState(() => _cart = _rows(result['items']));
+        AppToast.show(context, 'Added to your cart');
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e is ApiException ? e.code : 'Cart update failed.');
     } finally {
