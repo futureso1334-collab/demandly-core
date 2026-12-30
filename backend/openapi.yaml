@@ -29,12 +29,10 @@ tags:
 security:
 - bearer: []
 paths:
-  /auth/otp:
+  /auth/email/otp:
     post:
-      tags:
-      - Auth
-      summary: Send a one-time code by SMS
-      description: At most 5 codes per phone per hour (`OTP_RATE_LIMIT`). Also limited per IP.
+      tags: [Auth]
+      summary: Send a one-time code to an email address
       security: []
       requestBody:
         required: true
@@ -42,34 +40,22 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - phone
+              required: [email]
               additionalProperties: false
               properties:
-                phone:
-                  $ref: '#/components/schemas/Phone'
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
       responses:
         '200':
           description: Sent
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ok'
-        '400':
-          $ref: '#/components/responses/Error'
         '429':
           $ref: '#/components/responses/Error'
-  /auth/verify:
+  /auth/email/verify:
     post:
-      tags:
-      - Auth
-      summary: Check the code
-      description: 'Existing user: `token`, `refresh_token`, `user`. New phone: `token` and `user` are null and
-        a `signup_token`
-
-        (valid 15 minutes) is returned for `/auth/register`. A code works once and allows 5 attempts.
-
-        '
+      tags: [Auth]
+      summary: Verify email OTP and optionally enforce the target portal role
       security: []
       requestBody:
         required: true
@@ -77,26 +63,74 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - phone
-              - otp
+              required: [email, otp]
               additionalProperties: false
               properties:
-                phone:
-                  $ref: '#/components/schemas/Phone'
+                email:
+                  type: string
+                  format: email
                 otp:
                   type: string
-                  pattern: ^[0-9]{6}$
+                  pattern: '^[0-9]{6}$'
+                expected_role:
+                  type: string
+                  enum: [admin, brand, retailer, partner, rider, customer]
       responses:
         '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VerifyResult'
+          description: Verified
         '401':
           $ref: '#/components/responses/Error'
-  /auth/register:
+        '403':
+          $ref: '#/components/responses/Error'
+  /auth/google/start:
+    get:
+      tags: [Auth]
+      summary: Start Google OAuth for an allowed application origin
+      security: []
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+      responses:
+        '200':
+          description: Google authorization URL and one-time state
+  /auth/google:
+    post:
+      tags: [Auth]
+      summary: Complete Google OAuth and optionally enforce the target portal role
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, redirect_uri, state]
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  minLength: 8
+                  maxLength: 4096
+                redirect_uri:
+                  type: string
+                  format: uri
+                state:
+                  type: string
+                  minLength: 32
+                  maxLength: 200
+                expected_role:
+                  type: string
+                  enum: [admin, brand, retailer, partner, rider, customer]
+      responses:
+        '200':
+          description: Google identity verified
+        '403':
+          $ref: '#/components/responses/Error'
+    /auth/register:
     post:
       tags:
       - Auth
@@ -133,6 +167,9 @@ paths:
                   enum:
                   - brand
                   - retailer
+                  - partner
+                  - rider
+                  - customer
                 language:
                   $ref: '#/components/schemas/Language'
                 profile:
