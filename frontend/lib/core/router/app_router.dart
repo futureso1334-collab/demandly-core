@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,14 +50,49 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.otp, builder: (_, __) => const OtpScreen()),
       GoRoute(path: Routes.register, builder: (_, __) => const RegisterScreen()),
       GoRoute(path: Routes.pending, builder: (_, __) => const PendingScreen()),
-      GoRoute(path: Routes.home, builder: (_, __) {
-        final user = ref.read(authControllerProvider).user;
-        if (user?.role.name == 'customer') return const CustomerStoreScreen();
-        if (user != null) return PortalAccessDeniedScreen(role: user.role.name);
-        return const LandingScreen();
-      }),
+      GoRoute(
+        path: Routes.home,
+        pageBuilder: (context, state) {
+          final user = ref.read(authControllerProvider).user;
+          final Widget page;
+          if (user?.role.name == 'customer') {
+            page = const CustomerStoreScreen();
+          } else if (user != null) {
+            page = PortalAccessDeniedScreen(role: user.role.name);
+          } else {
+            page = const LandingScreen();
+          }
+          return CustomTransitionPage<void>(
+            key: state.pageKey,
+            child: page,
+            transitionDuration: const Duration(milliseconds: 900),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+                ClipPath(
+              clipper: _CircleRevealClipper(animation.value),
+              child: child,
+            ),
+          );
+        },
+      ),
     ],
   );
   ref.onDispose(router.dispose);
   return router;
 });
+
+
+class _CircleRevealClipper extends CustomClipper<Path> {
+  const _CircleRevealClipper(this.progress);
+  final double progress;
+
+  @override
+  Path getClip(Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.sqrt(size.width * size.width + size.height * size.height) * progress;
+    return Path()..addOval(Rect.fromCircle(center: center, radius: radius));
+  }
+
+  @override
+  bool shouldReclip(covariant _CircleRevealClipper oldClipper) =>
+      oldClipper.progress != progress;
+}
