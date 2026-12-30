@@ -9,6 +9,7 @@ class AppUser {
   const AppUser({
     required this.id,
     required this.phone,
+    this.email,
     required this.name,
     required this.role,
     required this.language,
@@ -17,6 +18,7 @@ class AppUser {
 
   final String id;
   final String phone;
+  final String? email;
   final String name;
   final UserRole role;
   final String language;
@@ -28,6 +30,7 @@ class AppUser {
     return AppUser(
       id: (json['id'] ?? '').toString(),
       phone: (json['phone'] ?? '').toString(),
+      email: json['email']?.toString(),
       name: (json['name'] ?? '').toString(),
       role: UserRole.values.firstWhere(
         (r) => r.name == json['role'],
@@ -44,6 +47,7 @@ class AppUser {
   Map<String, dynamic> toJson() => {
         'id': id,
         'phone': phone,
+        'email': email,
         'name': name,
         'role': role.name,
         'language': language,
