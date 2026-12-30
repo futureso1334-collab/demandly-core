@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
-import '../../../core/widgets/demandly_logo.dart';
+import '../../../core/widgets/demora_logo.dart';
 import '../state/auth_controller.dart';
 
 class GoogleCallbackScreen extends ConsumerStatefulWidget {
