@@ -92,14 +92,14 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
-    final phone = ref.watch(authControllerProvider).pendingPhone ?? '';
+    final email = ref.watch(authControllerProvider).pendingEmail ?? '';
     final canResend = _secondsLeft <= 0 && !_resending;
     return AuthScaffold(
       title: s.t('otp.title'),
       onBack: () => ref.read(authControllerProvider.notifier).cancelPending(),
       children: [
         Text(
-          s.t('otp.sent_to', args: {'phone': phone}),
+          'Verification code sent to $email',
           style: Theme.of(context).textTheme.bodyLarge,
         ),
         const SizedBox(height: 20),
@@ -133,7 +133,7 @@ class _OtpScreenState extends ConsumerState<OtpScreen> {
         TextButton(
           onPressed: () =>
               ref.read(authControllerProvider.notifier).cancelPending(),
-          child: Text(s.t('otp.change_number')),
+          child: Text('Change email address'),
         ),
       ],
     );
