@@ -108,7 +108,14 @@ function readRefreshCookie(req: any): string | null {
     );
     if (ctx.cfg.otpDevMode) ctx.log.info(`[otp-dev] email OTP generated for ${email}: ${code}`);
     if (ctx.cfg.otpDevMode && (!ctx.cfg.resendApiKey || !ctx.cfg.reportFromEmail)) return { ok: true, expires_in: 300, dev_otp: code };
-    if (ctx.emailOtp) await ctx.emailOtp.sendOtp(email, code);
+    if (ctx.emailOtp) {
+      try {
+        await ctx.emailOtp.sendOtp(email, code);
+      } catch (error) {
+        ctx.log.warn(`Email OTP provider failed: ${error instanceof Error ? error.message : 'unknown provider error'}`);
+        throw error;
+      }
+    }
     return { ok: true, expires_in: 300, ...(ctx.cfg.otpDevMode ? { dev_otp: code } : {}) };
   });
 
