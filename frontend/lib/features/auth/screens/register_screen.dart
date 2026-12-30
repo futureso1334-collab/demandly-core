@@ -108,43 +108,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final pinError = _submitted && _isRetailer && _pincode.text.trim().length != 6
         ? s.t('register.invalid_pincode')
         : null;
-    final roles = <(UserRole, IconData)>[
-      (UserRole.customer, Icons.person_outline),
-      (UserRole.retailer, AppIcons.store),
-      (UserRole.brand, AppIcons.brand),
-      (UserRole.partner, Icons.handshake_outlined),
-      (UserRole.rider, Icons.delivery_dining_outlined),
-    ];
     return AuthScaffold(
       title: s.t('register.title'),
       onBack: () => ref.read(authControllerProvider.notifier).cancelPending(),
       children: [
-        Text(s.t('register.role_label'),
-            style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        LayoutBuilder(builder: (context, constraints) {
-          final width = (constraints.maxWidth - 12) / 2;
-          return Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final item in roles)
-                SizedBox(
-                  width: width,
-                  child: _RoleCard(
-                    icon: item.$2,
-                    label: s.t('role.${item.$1.name}'),
-                    selected: _role == item.$1,
-                    onTap: () => setState(() {
-                      _role = item.$1;
-                      _submitted = false;
-                      _error = null;
-                    }),
-                  ),
-                ),
-            ],
-          );
-        }),
         const SizedBox(height: 20),
         AppTextField(
           label: s.t('register.name_label'),
@@ -217,7 +185,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           const SizedBox(height: 12),
           Text(
             _role == UserRole.customer
-                ? 'Your account is ready after phone verification.'
+                ? 'Your customer account is ready after email verification.'
                 : 'Rider access may require operations approval before jobs appear.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
