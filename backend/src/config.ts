@@ -28,7 +28,13 @@ export interface Config {
   openAiApiKey: string;
   openAiModel: string;
   openAiTimeoutMs: number;
-  reportEmailProvider: 'none' | 'resend';
+  emailProvider: 'none' | 'smtp' | 'resend';
+  smtpHost: string;
+  smtpPort: number;
+  smtpUser: string;
+  smtpPass: string;
+  emailFrom: string;
+  reportEmailProvider: 'none' | 'smtp' | 'resend';
   resendApiKey: string;
   reportFromEmail: string;
   reportReplyTo: string;
@@ -56,19 +62,28 @@ export function loadConfig(env: Env = process.env): Config {
   const nodeEnv = env.NODE_ENV ?? 'development';
   const prod = nodeEnv === 'production';
 
-  // Authentication providers are optional at boot. Auth routes fail closed when their secrets are absent.
   const jwtSecret = env.JWT_SECRET ?? '';
   const otpSecret = env.OTP_SECRET ?? '';
   if (jwtSecret && jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
   if (otpSecret && otpSecret.length < 32) throw new Error('OTP_SECRET must be at least 32 characters');
   if (jwtSecret && otpSecret && jwtSecret === otpSecret) throw new Error('JWT_SECRET and OTP_SECRET must differ');
 
-  // Report delivery uses email only. Missing Resend credentials are allowed.
-  const reportEmailProvider =
-    env.REPORT_EMAIL_PROVIDER ?? (env.RESEND_API_KEY ? 'resend' : 'none');
+  const emailProvider = (env.EMAIL_PROVIDER ?? (env.SMTP_USER && env.SMTP_PASS ? 'smtp' : env.RESEND_API_KEY ? 'resend' : 'none')).toLowerCase();
+  if (!['none', 'smtp', 'resend'].includes(emailProvider)) {
+    throw new Error('EMAIL_PROVIDER must be none, smtp, or resend');
+  }
+  const smtpHost = env.SMTP_HOST ?? 'smtp.gmail.com';
+  const smtpPort = int(env, 'SMTP_PORT', 587);
+  const smtpUser = env.SMTP_USER ?? '';
+  const smtpPass = env.SMTP_PASS ?? '';
+  const emailFrom = env.EMAIL_FROM ?? env.REPORT_FROM_EMAIL ?? smtpUser;
+  if (emailProvider === 'smtp' && (!smtpHost || !smtpUser || !smtpPass || !emailFrom)) {
+    throw new Error('SMTP email provider requires SMTP_HOST, SMTP_USER, SMTP_PASS, and EMAIL_FROM');
+  }
 
-  if (!['none', 'resend'].includes(reportEmailProvider)) {
-    throw new Error('REPORT_EMAIL_PROVIDER must be none or resend');
+  const reportEmailProvider = (env.REPORT_EMAIL_PROVIDER ?? emailProvider).toLowerCase();
+  if (!['none', 'smtp', 'resend'].includes(reportEmailProvider)) {
+    throw new Error('REPORT_EMAIL_PROVIDER must be none, smtp, or resend');
   }
 
   if (prod && !env.RAZORPAY_MODE) {
@@ -101,13 +116,8 @@ export function loadConfig(env: Env = process.env): Config {
   }
 
   const webhookEncryptionKey = env.WEBHOOK_ENCRYPTION_KEY ?? '';
-  if (
-    prod &&
-    Buffer.from(webhookEncryptionKey, 'base64').length !== 32
-  ) {
-    throw new Error(
-      'WEBHOOK_ENCRYPTION_KEY must be base64-encoded 32 bytes in production',
-    );
+  if (prod && Buffer.from(webhookEncryptionKey, 'base64').length !== 32) {
+    throw new Error('WEBHOOK_ENCRYPTION_KEY must be base64-encoded 32 bytes in production');
   }
 
   return {
@@ -129,18 +139,9 @@ export function loadConfig(env: Env = process.env): Config {
     otpDevMode,
     razorpayMode,
     allowMockPayments,
-    razorpayKeyId:
-      razorpayMode === 'live'
-        ? need(env, 'RAZORPAY_KEY_ID')
-        : (env.RAZORPAY_KEY_ID ?? ''),
-    razorpayKeySecret:
-      razorpayMode === 'live'
-        ? need(env, 'RAZORPAY_KEY_SECRET')
-        : (env.RAZORPAY_KEY_SECRET ?? ''),
-    razorpayWebhookSecret:
-      razorpayMode === 'live' || allowMockPayments
-        ? need(env, 'RAZORPAY_WEBHOOK_SECRET')
-        : (env.RAZORPAY_WEBHOOK_SECRET ?? ''),
+    razorpayKeyId: razorpayMode === 'live' ? need(env, 'RAZORPAY_KEY_ID') : (env.RAZORPAY_KEY_ID ?? ''),
+    razorpayKeySecret: razorpayMode === 'live' ? need(env, 'RAZORPAY_KEY_SECRET') : (env.RAZORPAY_KEY_SECRET ?? ''),
+    razorpayWebhookSecret: razorpayMode === 'live' || allowMockPayments ? need(env, 'RAZORPAY_WEBHOOK_SECRET') : (env.RAZORPAY_WEBHOOK_SECRET ?? ''),
     webhookEncryptionKey,
     soldAtMaxFutureSec: int(env, 'SOLD_AT_MAX_FUTURE_SECONDS', 300),
     soldAtMaxAgeDays: int(env, 'SOLD_AT_MAX_AGE_DAYS', 30),
@@ -149,9 +150,15 @@ export function loadConfig(env: Env = process.env): Config {
     openAiApiKey: env.OPENAI_API_KEY ?? '',
     openAiModel: env.OPENAI_MODEL ?? 'gpt-4o-mini',
     openAiTimeoutMs: int(env, 'OPENAI_TIMEOUT_MS', 30000),
+    emailProvider: emailProvider as Config['emailProvider'],
+    smtpHost,
+    smtpPort,
+    smtpUser,
+    smtpPass,
+    emailFrom,
     reportEmailProvider: reportEmailProvider as Config['reportEmailProvider'],
     resendApiKey: env.RESEND_API_KEY ?? '',
-    reportFromEmail: env.REPORT_FROM_EMAIL ?? '',
+    reportFromEmail: emailFrom,
     reportReplyTo: env.REPORT_REPLY_TO ?? '',
   };
 }
