@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/screens/landing_screen.dart';
 import '../../features/auth/screens/language_screen.dart';
 import '../../features/auth/screens/login_screen.dart';
+import '../../features/auth/screens/google_callback_screen.dart';
 import '../../features/auth/screens/otp_screen.dart';
 import '../../features/auth/screens/pending_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
@@ -48,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             isChange: state.uri.queryParameters['change'] == '1'),
       ),
       GoRoute(path: Routes.login, builder: (_, __) => const LoginScreen()),
+      GoRoute(path: Routes.googleCallback, builder: (_, __) => const GoogleCallbackScreen()),
       GoRoute(path: Routes.otp, builder: (_, __) => const OtpScreen()),
       GoRoute(path: Routes.register, builder: (_, __) => const RegisterScreen()),
       GoRoute(path: Routes.pending, builder: (_, __) => const PendingScreen()),
