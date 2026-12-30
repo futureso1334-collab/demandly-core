@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_exception.dart';
-import '../../../core/config/app_config.dart';
 import '../../../core/providers.dart';
 import '../data/app_user.dart';
 import 'auth_state.dart';
