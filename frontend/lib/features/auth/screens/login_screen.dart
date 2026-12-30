@@ -91,7 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const Center(child: DemoraLoginLogo()),
                         const SizedBox(height: 14),
                         SizedBox(
-                          height: (minHeight - 400).clamp(240.0, 360.0),
+                          height: (minHeight - 400).clamp(240.0, 360.0).toDouble(),
                           child: const DemoraLoginArt(),
                         ),
                         const SizedBox(height: 14),
@@ -183,7 +183,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       : const Icon(Icons.arrow_forward_rounded, size: 23),
                                 ),
                               ),
-                              errorText: _error,
                             ),
                           ),
                         ),
