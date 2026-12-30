@@ -10,12 +10,8 @@ import '../../features/auth/screens/otp_screen.dart';
 import '../../features/auth/screens/pending_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
 import '../../features/auth/screens/splash_screen.dart';
-import '../../features/retailer/screens/retailer_shell.dart';
-import '../../features/brand/screens/brand_workspace_screen.dart';
-import '../../features/roles/screens/role_portal.dart';
 import '../../features/customer/customer_store_screen.dart';
 import '../../features/customer/customer_access_denied_screen.dart';
-import '../../features/roles/screens/role_workspace_screen.dart';
 import '../../features/auth/state/auth_controller.dart';
 import '../i18n/locale_controller.dart';
 import 'redirect.dart';
@@ -55,8 +51,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.pending, builder: (_, __) => const PendingScreen()),
       GoRoute(path: Routes.home, builder: (_, __) {
         final user = ref.read(authControllerProvider).user;
-        if (user?.role.name == 'retailer') return const RetailerShell();
-        if (user?.role.name == 'brand') return const BrandWorkspaceScreen();
         if (user?.role.name == 'customer') return const CustomerStoreScreen();
         if (user != null) return PortalAccessDeniedScreen(role: user.role.name);
         return const LandingScreen();
