@@ -26,13 +26,37 @@ export class ResendEmailOtpProvider implements OtpDeliveryProvider {
   readonly channel = 'email';
   constructor(private readonly apiKey: string, private readonly from: string) {}
   async sendOtp(email: string, code: string): Promise<void> {
-    const response = await fetch('https://api.resend.com/emails', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-      headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: this.from, to: [email], subject: 'Your Demora sign-in code',
-        text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.` }),
-    });
-    if (!response.ok) throw new AppError('UPSTREAM_ERROR', `Resend rejected email delivery (HTTP ${response.status}).`, 502);
+    let response: Response;
+    try {
+      response = await fetch('https://api.resend.com/emails', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: this.from, to: [email], subject: 'Your Demora sign-in code',
+          text: `Your Demora verification code is ${code}. It expires in 5 minutes. If you did not request it, ignore this email.` }),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'network request failed';
+      throw new Error(`Resend HTTP request failed: ${message.slice(0, 180)}`);
+    }
+    if (!response.ok) {
+      let providerMessage = 'No provider message';
+      try {
+        const payload = await response.json() as { message?: unknown; name?: unknown; error?: unknown };
+        const raw = [payload.message, payload.name, payload.error]
+          .filter((value) => typeof value === 'string')
+          .join(': ');
+        if (raw) {
+          providerMessage = raw
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, '[email]')
+            .replace(/Bearer\\s+\\S+/gi, 'Bearer [redacted]')
+            .replace(/re_[A-Za-z0-9_]+/g, '[redacted]')
+            .slice(0, 180);
+        }
+      } catch {
+        providerMessage = 'Provider returned a non-JSON error response';
+      }
+      throw new Error(`Resend rejected email delivery (HTTP ${response.status}): ${providerMessage}`);
+    }
   }
 }
 export function createEmailOtpProvider(cfg: Config): OtpDeliveryProvider | null {
