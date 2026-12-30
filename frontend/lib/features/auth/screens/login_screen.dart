@@ -1,53 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/i18n/locale_controller.dart';
 import '../../../core/router/redirect.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../../core/widgets/state_views.dart';
-import '../../../core/theme/app_icons.dart';
 import '../state/auth_controller.dart';
+import '../../../core/providers.dart';
 import 'auth_scaffold.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
-
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _phone = TextEditingController();
+  final _email = TextEditingController();
   bool _busy = false;
+  bool _googleBusy = false;
   String? _error;
 
   @override
-  void dispose() {
-    _phone.dispose();
-    super.dispose();
-  }
+  void dispose() { _email.dispose(); super.dispose(); }
 
   Future<void> _submit() async {
-    final s = ref.read(stringsProvider);
-    final digits = _phone.text.trim();
-    if (digits.length != AppConfig.phoneDigits) {
-      setState(() => _error = s.t('login.invalid_phone'));
+    final email = _email.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _error = 'Enter a valid email address.');
       return;
     }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() { _busy = true; _error = null; });
     try {
-      await ref.read(authControllerProvider.notifier).requestOtp(digits);
+      await ref.read(authControllerProvider.notifier).requestOtp(email);
       if (mounted) context.go(Routes.otp);
     } catch (e) {
-      if (mounted) setState(() => _error = errorMessage(s, e));
+      if (mounted) setState(() => _error = errorMessage(ref.read(stringsProvider), e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _google() async {
+    setState(() { _googleBusy = true; _error = null; });
+    try {
+      final redirectUri = '${Uri.base.origin}/auth/google/callback';
+      final url = await ref.read(authRepositoryProvider).googleAuthorizationUrl(redirectUri);
+      final launched = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!launched && mounted) setState(() => _error = 'Could not open Google sign-in.');
+    } catch (e) {
+      if (mounted) setState(() => _error = errorMessage(ref.read(stringsProvider), e));
+    } finally {
+      if (mounted) setState(() => _googleBusy = false);
     }
   }
 
@@ -57,32 +64,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return AuthScaffold(
       title: s.t('login.title'),
       children: [
+        Text('Sign in to your Demora customer account.',
+          style: Theme.of(context).textTheme.bodyLarge),
+        const SizedBox(height: 20),
         AppTextField(
-          label: s.t('login.phone_label'),
-          hint: s.t('login.phone_hint'),
-          controller: _phone,
-          prefixText: '${AppConfig.defaultCountryCode}  ',
-          keyboardType: TextInputType.phone,
-          maxLength: AppConfig.phoneDigits,
-          digitsOnly: true,
-          autofocus: true,
-          errorText: _error,
+          label: 'Email address',
+          hint: 'you@example.com',
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
+          errorText: _error,
+          onChanged: (_) { if (_error != null) setState(() => _error = null); },
           onSubmitted: (_) => _submit(),
         ),
-        const SizedBox(height: 24),
-        AppButton(
-          label: s.t('login.send_otp'),
-          loading: _busy,
-          onPressed: _submit,
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
+        AppButton(label: _busy ? 'Sending…' : 'Continue with email',
+          loading: _busy, onPressed: _submit),
+        const SizedBox(height: 12),
+        AppButton.outline(label: _googleBusy ? 'Opening Google…' : 'Continue with Google',
+          icon: Icons.g_mobiledata_rounded, loading: _googleBusy, onPressed: _google),
+        const SizedBox(height: 14),
+        Text('We will email you a one-time verification code.',
+          textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 12),
         TextButton.icon(
           onPressed: () => context.go('${Routes.language}?change=1'),
-          icon: const Icon(AppIcons.language),
+          icon: const Icon(Icons.language_rounded),
           label: Text(s.t('common.change_language')),
         ),
       ],
