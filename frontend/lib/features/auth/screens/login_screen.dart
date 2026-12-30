@@ -97,7 +97,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'Brand to doorstep,\nall in one place',
+                          s.t('login.hero'),
                           style: GoogleFonts.poppins(
                             color: AppColors.primary,
                             fontSize: 32,
@@ -115,7 +115,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.sand))
                                 : const GoogleLogo(size: 20),
                             label: Text(
-                              _googleBusy ? 'Connecting…' : 'Continue with Google',
+                              _googleBusy ? s.t('login.connecting') : s.t('login.google'),
                               style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
                             ),
                             style: ElevatedButton.styleFrom(
@@ -128,7 +128,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        Text('OR',
+                        Text(s.t('login.or'),
                           textAlign: TextAlign.center,
                           style: GoogleFonts.poppins(color: const Color(0xFF516158), fontSize: 14)),
                         const SizedBox(height: 10),
@@ -145,7 +145,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onChanged: (_) { if (_error != null) setState(() => _error = null); },
                             style: GoogleFonts.poppins(color: AppColors.primary, fontSize: 15),
                             decoration: InputDecoration(
-                              hintText: 'Enter your email',
+                              hintText: s.t('login.email_hint'),
                               hintStyle: GoogleFonts.poppins(color: const Color(0xFF78857D), fontSize: 14, fontWeight: FontWeight.w400),
                               contentPadding: const EdgeInsets.only(left: 22, right: 62),
                               filled: true,
@@ -170,7 +170,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               suffixIcon: Padding(
                                 padding: const EdgeInsets.only(right: 6),
                                 child: IconButton.filled(
-                                  tooltip: 'Continue with email',
+                                  tooltip: s.t('login.continue_email'),
                                   onPressed: busy ? null : _submit,
                                   style: IconButton.styleFrom(
                                     backgroundColor: AppColors.lime,
@@ -197,20 +197,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           TextSpan(
                             style: GoogleFonts.poppins(color: const Color(0xFF516158), fontSize: 11.5, height: 1.5),
                             children: const [
-                              TextSpan(text: 'By continuing, you agree to Demora’s '),
-                              TextSpan(text: 'Terms'),
-                              TextSpan(text: ' and '),
-                              TextSpan(text: 'Privacy Policy'),
+                              TextSpan(text: s.t('login.terms_prefix')),
+                              TextSpan(text: s.t('login.terms')),
+                              TextSpan(text: s.t('login.and')),
+                              TextSpan(text: s.t('login.privacy')),
                               TextSpan(text: '.'),
                             ],
                           ),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 6),
-                        TextButton(
-                          onPressed: () => context.go('${Routes.language}?change=1'),
-                          child: Text(s.t('common.change_language'),
-                            style: GoogleFonts.poppins(color: AppColors.primary, fontSize: 12)),
+                        OutlinedButton.icon(
+                          onPressed: busy ? null : () => context.go('${Routes.language}?change=1'),
+                          icon: const Icon(Icons.language_rounded, size: 18),
+                          label: Text('${s.t('login.select_language')} · ${s.t('language.name.${s.languageCode}')}',
+                            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary, width: 1.2),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            shape: const StadiumBorder(),
+                          ),
                         ),
                       ],
                     ),
