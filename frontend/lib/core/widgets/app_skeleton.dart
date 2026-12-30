@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_radii.dart';
 
 class AppSkeleton extends StatefulWidget {
   const AppSkeleton({super.key, this.height = 16, this.width, this.radius = 10});
