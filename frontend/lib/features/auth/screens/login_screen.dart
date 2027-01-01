@@ -58,7 +58,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       final redirectUri = '${Uri.base.origin}/auth/google/callback';
       final url = await ref.read(authRepositoryProvider).googleAuthorizationUrl(redirectUri);
-      final launched = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.platformDefault,
+        webOnlyWindowName: '_self',
+      );
       if (!launched && mounted) {
         setState(() => _error = 'Could not open Google sign-in.');
       }
